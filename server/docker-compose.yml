@@ -1,0 +1,13 @@
+# Isolated dev database for Carping auth (port 5433 to avoid other local Postgres instances)
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: carping-auth-db
+    environment:
+      POSTGRES_USER: carping
+      POSTGRES_PASSWORD: carping
+      POSTGRES_DB: carping_auth
+    ports: ["5433:5432"]
+    volumes: [carping_auth_data:/var/lib/postgresql/data]
+volumes:
+  carping_auth_data:

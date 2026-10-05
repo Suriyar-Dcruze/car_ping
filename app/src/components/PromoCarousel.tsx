@@ -1,0 +1,72 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { FlatList, NativeScrollEvent, NativeSyntheticEvent, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { PromoBanner } from './PromoBanner';
+import { Skeleton } from './LoadingState';
+import { ErrorState } from './ErrorState';
+import { colors } from '../theme';
+import type { Banner } from '../api/home';
+import type { ApiError } from '../api/client';
+
+const GAP = 12;
+const AUTO_MS = 4000;
+
+type Props = { banners: Banner[] | null; loading: boolean; error: ApiError | null; onRetry: () => void; padding: number };
+
+export function PromoCarousel({ banners, loading, error, onRetry, padding }: Props) {
+  const { width: screen } = useWindowDimensions();
+  const width = screen - padding * 2;
+  const list = useRef<FlatList<Banner>>(null);
+  const [index, setIndex] = useState(0);
+  const touching = useRef(false);
+  const count = banners?.length ?? 0;
+
+  useEffect(() => {
+    if (count < 2) return;
+    const id = setInterval(() => {
+      if (touching.current) return;
+      setIndex((i) => {
+        const n = (i + 1) % count;
+        list.current?.scrollToOffset({ offset: n * (width + GAP), animated: true });
+        return n;
+      });
+    }, AUTO_MS);
+    return () => clearInterval(id);
+  }, [count, width]);
+
+  if (loading) return <Skeleton height={150} radius={20} />;
+  if (error) return <ErrorState error={error} onRetry={onRetry} compact />;
+  if (!banners?.length) return null;
+
+  const onEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    touching.current = false;
+    setIndex(Math.round(e.nativeEvent.contentOffset.x / (width + GAP)));
+  };
+
+  return (
+    <View>
+      <FlatList
+        ref={list}
+        data={banners}
+        horizontal
+        keyExtractor={(b) => b.id}
+        showsHorizontalScrollIndicator={false}
+        snapToInterval={width + GAP}
+        decelerationRate="fast"
+        ItemSeparatorComponent={() => <View style={{ width: GAP }} />}
+        renderItem={({ item }) => <PromoBanner banner={item} width={width} />}
+        onScrollBeginDrag={() => { touching.current = true; }}
+        onMomentumScrollEnd={onEnd}
+        getItemLayout={(_, i) => ({ length: width + GAP, offset: (width + GAP) * i, index: i })}
+        style={{ overflow: 'visible' }}
+      />
+      <View style={s.dots} accessibilityLabel={`Slide ${index + 1} of ${count}`}>
+        {banners.map((b, i) => <View key={b.id} style={[s.dot, i === index && s.active]} />)}
+      </View>
+    </View>
+  );
+}
+const s = StyleSheet.create({
+  dots: { flexDirection: 'row', justifyContent: 'center', gap: 8, marginTop: 14 },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.dot },
+  active: { backgroundColor: colors.primary, width: 20 },
+});
