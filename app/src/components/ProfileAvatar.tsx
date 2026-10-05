@@ -20,6 +20,6 @@ export function ProfileAvatar({ name, imageUrl, size = 60 }: { name?: string | n
   );
 }
 const s = StyleSheet.create({
-  c: { backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  c: { backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: 2.5, borderColor: 'rgba(255,255,255,0.9)', shadowColor: '#0B5C8F', shadowOpacity: 0.25, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
   t: { color: colors.onPrimary, fontWeight: '700' },
 });

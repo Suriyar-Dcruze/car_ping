@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { FlatList, NativeScrollEvent, NativeSyntheticEvent, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Animated, FlatList, NativeScrollEvent, NativeSyntheticEvent, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { PromoBanner } from './PromoBanner';
 import { Skeleton } from './LoadingState';
 import { ErrorState } from './ErrorState';
@@ -60,13 +60,19 @@ export function PromoCarousel({ banners, loading, error, onRetry, padding }: Pro
         style={{ overflow: 'visible' }}
       />
       <View style={s.dots} accessibilityLabel={`Slide ${index + 1} of ${count}`}>
-        {banners.map((b, i) => <View key={b.id} style={[s.dot, i === index && s.active]} />)}
+        {banners.map((b, i) => <Dot key={b.id} on={i === index} />)}
       </View>
     </View>
   );
 }
+/** Pager dot that stretches into a pill when active. */
+function Dot({ on }: { on: boolean }) {
+  const v = useRef(new Animated.Value(on ? 1 : 0)).current;
+  useEffect(() => { Animated.spring(v, { toValue: on ? 1 : 0, damping: 15, stiffness: 180, useNativeDriver: false }).start(); }, [on, v]);
+  return <Animated.View style={[s.dot, { width: v.interpolate({ inputRange: [0, 1], outputRange: [8, 22] }), backgroundColor: v.interpolate({ inputRange: [0, 1], outputRange: [colors.dot, colors.primaryDeep] }) }]} />;
+}
+
 const s = StyleSheet.create({
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 8, marginTop: 14 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.dot },
-  active: { backgroundColor: colors.primary, width: 20 },
 });

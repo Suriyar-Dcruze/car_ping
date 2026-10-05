@@ -5,7 +5,7 @@ import { IconName } from "../components/Icon";
 const make = (title: string, icon: IconName, message: string, back = true) =>
   function Placeholder() {
     return (
-      <ScreenShell title={title} back={back}>
+      <ScreenShell title={title} back={back} tab={!back}>
         <EmptyState icon={icon} title={title} message={message} />
       </ScreenShell>
     );

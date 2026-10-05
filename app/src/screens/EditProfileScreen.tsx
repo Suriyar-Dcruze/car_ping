@@ -6,7 +6,9 @@ import * as ImagePicker from 'expo-image-picker';
 import { PhotoSourceSheet } from '../components/PhotoSourceSheet';
 import { Icon } from '../components/Icon';
 import { ProfileAvatar } from '../components/ProfileAvatar';
-import { GlowBackground } from '../components/GlowBackground';
+import { Backdrop } from '../components/Backdrop';
+import { Glass } from '../components/Glass';
+import { PressableScale } from '../components/motion';
 import { FormField } from '../components/FormField';
 import { Button } from '../components/Button';
 import { Banner } from '../components/Banner';
@@ -115,24 +117,25 @@ export function EditProfileScreen() {
   const national = mobile.replace(/^\+91/, '');
 
   return (
-    <SafeAreaView style={s.root} edges={['top', 'left', 'right']}>
-      <GlowBackground />
+    <View style={s.root}>
+    <Backdrop />
+    <SafeAreaView style={{ flex: 1 }} edges={['top', 'left', 'right']}>
       <View style={s.header}>
-        <Pressable onPress={() => nav.goBack()} style={s.back} accessibilityRole="button" accessibilityLabel="Go back" hitSlop={8}>
-          <Icon name="chevron-back" size={28} color={colors.text} />
-        </Pressable>
+        <PressableScale onPress={() => nav.goBack()} accessibilityRole="button" accessibilityLabel="Go back" hitSlop={8}>
+          <Glass radius={22} style={s.back}><Icon name="chevron-back" size={24} color={colors.text} /></Glass>
+        </PressableScale>
         <Text style={s.title} accessibilityRole="header">Edit Profile</Text>
         <View style={s.back} />
       </View>
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           <View style={s.content}>
             <View style={s.avatarWrap}>
               <Pressable onPress={() => setSheet(true)} disabled={photoBusy} accessibilityRole="button" accessibilityLabel="Change profile photo">
                 <ProfileAvatar name={form.name || profile.data?.name} imageUrl={avatarUrl} size={130} />
                 {photoBusy ? <View style={s.busy}><ActivityIndicator color="#fff" /></View> : null}
-                <View style={s.camBadge}><Icon name="camera" size={20} color={colors.text} /></View>
+                <Glass radius={20} tone="strong" style={s.camBadge}><Icon name="camera" size={20} color={colors.link} /></Glass>
               </Pressable>
             </View>
             {photoError ? <View style={{ marginBottom: spacing.md, marginTop: -spacing.md }}><Banner kind="error" text={photoError} /></View> : null}
@@ -164,22 +167,19 @@ export function EditProfileScreen() {
       </KeyboardAvoidingView>
       <PhotoSourceSheet visible={sheet} onClose={() => setSheet(false)} onCamera={() => pick('camera')} onLibrary={() => pick('library')} onRemove={avatarUrl ? remove : undefined} />
     </SafeAreaView>
+    </View>
   );
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#fff' },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.sm, height: 56 },
-  back: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
-  title: { flex: 1, textAlign: 'center', fontSize: 20, fontWeight: '500', color: colors.text },
+  root: { flex: 1, backgroundColor: colors.bg },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.md, height: 60 },
+  back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  title: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '700', color: colors.text },
   scroll: { flexGrow: 1, alignItems: 'center' },
   content: { width: '100%', maxWidth: 560, paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: 48 },
   avatarWrap: { alignSelf: 'center', marginBottom: spacing.xl },
   busy: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 65, backgroundColor: 'rgba(0,0,0,0.4)', alignItems: 'center', justifyContent: 'center' },
-  camBadge: {
-    position: 'absolute', right: 2, bottom: 2, width: 40, height: 40, borderRadius: 20, backgroundColor: '#fff',
-    borderWidth: 1, borderColor: '#E5E7EB', alignItems: 'center', justifyContent: 'center',
-    shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 3,
-  },
+  camBadge: { position: 'absolute', right: 2, bottom: 2, width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   two: { flexDirection: 'row', gap: 16 },
 });

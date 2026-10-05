@@ -1,13 +1,17 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { colors, radius, font } from '../theme';
+import { StyleSheet, Text } from 'react-native';
+import { Glass } from './Glass';
+import { Reveal } from './motion';
+import { colors, font } from '../theme';
 
 export function Banner({ kind, text }: { kind: 'error' | 'success'; text: string }) {
   const err = kind === 'error';
   return (
-    <View style={[s.box, { backgroundColor: err ? colors.errorBg : colors.successBg }]} accessibilityLiveRegion="polite">
-      <Text style={{ color: err ? colors.error : colors.success, fontSize: font.small }} accessibilityRole="alert">{text}</Text>
-    </View>
+    <Reveal from={8}>
+      <Glass radius={16} tone={err ? 'danger' : 'tint'} style={s.box}>
+        <Text style={{ color: err ? colors.error : colors.success, fontSize: font.small, lineHeight: 20 }} accessibilityRole="alert" accessibilityLiveRegion="polite">{text}</Text>
+      </Glass>
+    </Reveal>
   );
 }
-const s = StyleSheet.create({ box: { padding: 12, borderRadius: radius } });
+const s = StyleSheet.create({ box: { padding: 14 } });

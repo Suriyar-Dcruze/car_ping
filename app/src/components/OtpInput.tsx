@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { colors, radius } from '../theme';
+import { Glass } from './Glass';
+import { colors } from '../theme';
 
 type Props = { value: string; onChange: (v: string) => void; length?: number; editable?: boolean; hasError?: boolean };
 
@@ -25,10 +26,10 @@ export function OtpInput({ value, onChange, length = 6, editable = true, hasErro
         {Array.from({ length }, (_, i) => {
           const isActive = focused && editable && i === active && value.length < length;
           return (
-            <View key={i} style={[s.box, value[i] ? s.filled : null, isActive && s.active, hasError && s.err]}>
+            <Glass key={i} radius={16} tone={value[i] ? 'strong' : 'default'} style={[s.box, isActive && s.active, hasError && s.err]}>
               <Text style={s.digit}>{value[i] ?? ''}</Text>
               {isActive ? <View style={s.caret} /> : null}
-            </View>
+            </Glass>
           );
         })}
       </View>
@@ -56,13 +57,9 @@ const BOX = 48;
 const s = StyleSheet.create({
   wrap: { alignSelf: 'stretch' },
   row: { flexDirection: 'row', justifyContent: 'space-between' },
-  box: {
-    width: BOX, height: 58, borderWidth: 1.5, borderColor: colors.border, borderRadius: radius,
-    alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg,
-  },
-  filled: { borderColor: colors.text, backgroundColor: '#FAFAFA' },
-  active: { borderColor: colors.primary, borderWidth: 2 },
-  err: { borderColor: colors.error },
+  box: { width: BOX, height: 58, alignItems: 'center', justifyContent: 'center' },
+  active: { shadowColor: '#0EA5E9', shadowOpacity: 0.55, shadowRadius: 12, shadowOffset: { width: 0, height: 0 } },
+  err: { shadowColor: colors.error, shadowOpacity: 0.5, shadowRadius: 10, shadowOffset: { width: 0, height: 0 } },
   digit: { fontSize: 24, fontWeight: '700', color: colors.text },
   caret: { position: 'absolute', width: 2, height: 24, backgroundColor: colors.primary },
   // Covers the row so taps/long-press paste hit the real input; invisible.

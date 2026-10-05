@@ -1,12 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Button } from '../components/Button';
 import { Banner } from '../components/Banner';
 import { OtpInput } from '../components/OtpInput';
 import { Icon } from '../components/Icon';
-import { colors, font, spacing } from '../theme';
+import { Backdrop } from '../components/Backdrop';
+import { Glass } from '../components/Glass';
+import { PressableScale, Reveal } from '../components/motion';
+import { colors, font, gradient, spacing } from '../theme';
 import { maskMobile } from '../utils/phone';
 import { resendOtp, verifyOtp } from '../api/auth';
 import { ApiError } from '../api/client';
@@ -96,21 +100,26 @@ export function OtpScreen({ route, navigation }: NativeStackScreenProps<AuthStac
   };
 
   return (
-    <SafeAreaView style={s.root}>
+    <View style={s.root}>
+    <Backdrop />
+    <SafeAreaView style={{ flex: 1 }}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled"><View style={s.content}>
-          <Pressable onPress={changeNumber} style={s.back} accessibilityRole="button" accessibilityLabel="Change mobile number" hitSlop={8}>
-            <Icon name="chevron-back" size={26} color={colors.text} />
-          </Pressable>
-          <View style={s.iconWrap}><Icon name="chatbubble-ellipses-outline" size={30} color={colors.onPrimary} /></View>
+        <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}><View style={s.content}>
+          <PressableScale onPress={changeNumber} accessibilityRole="button" accessibilityLabel="Change mobile number" hitSlop={8} style={{ alignSelf: 'flex-start' }}>
+            <Glass radius={22} style={s.back}><Icon name="chevron-back" size={24} color={colors.text} /></Glass>
+          </PressableScale>
+          <Reveal index={0}><LinearGradient colors={gradient.primary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.iconWrap}><Icon name="chatbubble-ellipses-outline" size={30} color={colors.onPrimary} /></LinearGradient></Reveal>
+          <Reveal index={1}>
           <Text style={s.title} accessibilityRole="header">Verify OTP</Text>
           <Text style={s.sub}>Enter the OTP sent to</Text>
           <View style={s.numRow}>
             <Text style={s.num}>{maskMobile(mobile)}</Text>
-            <Pressable onPress={changeNumber} accessibilityRole="button" hitSlop={8}><Text style={s.link}>Change</Text></Pressable>
+            <PressableScale onPress={changeNumber} accessibilityRole="button" hitSlop={8}><Text style={s.link}>Change</Text></PressableScale>
           </View>
+          </Reveal>
 
-          <View style={{ marginTop: spacing.lg }}>
+          <Reveal index={2}><Glass radius={28} tone="strong" style={s.card}>
+          <View>
             <OtpInput value={otp} onChange={(v) => { setOtp(v); setError(null); }} length={OTP_LENGTH} editable={!verifying && !dead && !success} hasError={!!error} />
           </View>
 
@@ -130,14 +139,16 @@ export function OtpScreen({ route, navigation }: NativeStackScreenProps<AuthStac
             {resendIn > 0 ? (
               <Text style={s.muted} accessibilityLiveRegion="polite">Resend OTP in {resendIn} seconds</Text>
             ) : (
-              <Pressable onPress={resend} disabled={resending || success} accessibilityRole="button" hitSlop={8}>
+              <PressableScale onPress={resend} disabled={resending || success} accessibilityRole="button" hitSlop={8}>
                 <Text style={[s.link, resending && { opacity: 0.5 }]}>{resending ? 'Sending…' : 'Resend OTP'}</Text>
-              </Pressable>
+              </PressableScale>
             )}
           </View>
+          </Glass></Reveal>
         </View></ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
+    </View>
   );
 }
 
@@ -145,9 +156,10 @@ const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   scroll: { flexGrow: 1, alignItems: 'center' },
   content: { width: '100%', maxWidth: 420, padding: spacing.lg, paddingTop: spacing.md },
-  back: { width: 44, height: 44, marginLeft: -10, alignItems: 'center', justifyContent: 'center' },
-  iconWrap: { marginTop: spacing.md, width: 64, height: 64, borderRadius: 32, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
-  title: { marginTop: spacing.lg, fontSize: font.title, fontWeight: '700', color: colors.text },
+  back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  card: { padding: 18, marginTop: spacing.lg },
+  iconWrap: { marginTop: spacing.md, width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'rgba(255,255,255,0.85)', shadowColor: '#0284C7', shadowOpacity: 0.4, shadowRadius: 14, shadowOffset: { width: 0, height: 8 } },
+  title: { marginTop: spacing.lg, fontSize: 34, fontWeight: '800', color: colors.text, letterSpacing: 0.3 },
   sub: { marginTop: spacing.sm, fontSize: font.body, color: colors.muted },
   numRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 4 },
   num: { fontSize: 18, fontWeight: '600', color: colors.text },

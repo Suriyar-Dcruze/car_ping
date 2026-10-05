@@ -2,7 +2,10 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Image, Pressable, useWindowDimensions, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Icon } from '../components/Icon';
+import { Glass } from '../components/Glass';
+import { PressableScale } from '../components/motion';
 import { Banner } from '../components/Banner';
 import { colors, font, spacing } from '../theme';
 import { assetUrl } from '../api/client';
@@ -45,13 +48,13 @@ export function VehicleSheetScreen() {
   return (
     <View style={s.root}>
       <Animated.View style={[s.backdrop, { opacity: fade }]}><Pressable style={{ flex: 1 }} onPress={close} accessibilityLabel="Close" /></Animated.View>
-      <Animated.View style={[{ transform: [{ translateY: sheetY }] }]}><SafeAreaView edges={['bottom']} style={s.sheet}>
+      <Animated.View style={[{ transform: [{ translateY: sheetY }] }]}><Glass tone="strong" intensity={80} radius={40} style={s.sheet}><SafeAreaView edges={['bottom']}>
         <View style={s.grab} />
         <View style={s.head}>
           <Text style={s.owner} numberOfLines={1}>{v.ownerName ?? 'Vehicle owner'}</Text>
-          <Pressable onPress={close} style={s.close} accessibilityRole="button" accessibilityLabel="Close">
-            <Icon name="close" size={30} />
-          </Pressable>
+          <PressableScale onPress={close} style={s.close} accessibilityRole="button" accessibilityLabel="Close">
+            <Icon name="close" size={22} color={colors.text} />
+          </PressableScale>
         </View>
 
         <Animated.View style={[s.carWrap, { opacity: car, transform: [{ translateX: car.interpolate({ inputRange: [0, 1], outputRange: [-60, 0] }) }, { scale: car.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }] }]}>
@@ -68,35 +71,38 @@ export function VehicleSheetScreen() {
 
         {notice ? <View style={{ marginHorizontal: spacing.lg, marginBottom: 12 }}><Banner kind="error" text={notice} /></View> : null}
         <Animated.View style={[s.actions, rise(btns)]}>
-          <Pressable style={[s.btn, s.call]} accessibilityRole="button" onPress={() => soon('Calling')}>
-            <Icon name="call-outline" size={26} color="#fff" /><Text style={s.btnText}>Call</Text>
-          </Pressable>
-          <Pressable style={[s.btn, s.msg]} accessibilityRole="button" onPress={() => soon('Messaging')}>
-            <Icon name="chatbox-outline" size={24} color="#fff" /><Text style={s.btnText}>Message</Text>
-          </Pressable>
+          <PressableScale style={s.btnWrap} accessibilityRole="button" onPress={() => soon('Calling')}>
+            <LinearGradient colors={['#6EDC7A', '#34B35A']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.btn}>
+              <Icon name="call" size={24} color="#fff" /><Text style={s.btnText}>Call</Text>
+            </LinearGradient>
+          </PressableScale>
+          <PressableScale style={s.btnWrap} accessibilityRole="button" onPress={() => soon('Messaging')}>
+            <Glass radius={22} style={s.btn}>
+              <Icon name="chatbubble" size={22} color={colors.link} /><Text style={[s.btnText, { color: colors.link }]}>Message</Text>
+            </Glass>
+          </PressableScale>
         </Animated.View>
-      </SafeAreaView></Animated.View>
+      </SafeAreaView></Glass></Animated.View>
     </View>
   );
 }
 
 const s = StyleSheet.create({
   root: { flex: 1, justifyContent: 'flex-end' },
-  backdrop: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: 'rgba(0,0,0,0.5)' },
-  sheet: { backgroundColor: '#fff', borderTopLeftRadius: 40, borderTopRightRadius: 40, paddingBottom: spacing.lg },
-  grab: { alignSelf: 'center', width: 64, height: 6, borderRadius: 3, backgroundColor: '#E5E7EB', marginTop: 14 },
+  backdrop: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: 'rgba(11,27,43,0.38)' },
+  sheet: { paddingBottom: 40, marginBottom: -40, paddingHorizontal: 0 }, // extends under the screen edge so only the top corners round
+  grab: { alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: 'rgba(15,23,42,0.18)', marginTop: 12 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.lg, marginTop: 14, minHeight: 44 },
-  owner: { fontSize: 22, fontWeight: '600', color: colors.primary, letterSpacing: 1.5 },
-  close: { position: 'absolute', right: spacing.lg, padding: 4 },
+  owner: { fontSize: 22, fontWeight: '800', color: colors.link, letterSpacing: 1 },
+  close: { position: 'absolute', right: spacing.lg, width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.8)', alignItems: 'center', justifyContent: 'center' },
   carWrap: { height: 200, alignItems: 'center', justifyContent: 'center', marginTop: spacing.md, paddingHorizontal: spacing.lg },
   car: { width: '100%', height: '100%' },
-  logo: { alignSelf: 'center', width: 64, height: 64, borderRadius: 32, backgroundColor: '#E0F2FE', alignItems: 'center', justifyContent: 'center', marginTop: spacing.md },
+  logo: { alignSelf: 'center', width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(224,242,254,0.9)', borderWidth: 2, borderColor: 'rgba(255,255,255,0.9)', alignItems: 'center', justifyContent: 'center', marginTop: spacing.md },
   logoText: { fontSize: 28, fontWeight: '800', color: colors.link },
-  model: { textAlign: 'center', fontSize: 24, color: colors.text, marginTop: spacing.md, paddingHorizontal: spacing.lg },
-  reg: { textAlign: 'center', fontSize: 38, fontWeight: '500', color: '#374151', letterSpacing: 1, marginTop: spacing.md, marginBottom: spacing.lg },
+  model: { textAlign: 'center', fontSize: 24, fontWeight: '600', color: colors.text, marginTop: spacing.md, paddingHorizontal: spacing.lg },
+  reg: { textAlign: 'center', fontSize: 38, fontWeight: '700', color: colors.text, letterSpacing: 1, marginTop: spacing.md, marginBottom: spacing.lg },
   actions: { flexDirection: 'row', gap: 16, paddingHorizontal: spacing.lg },
-  btn: { flex: 1, height: 64, borderRadius: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
-  call: { backgroundColor: '#66B15B' },
-  msg: { backgroundColor: '#6B6B6B' },
-  btnText: { color: '#fff', fontSize: 22, fontWeight: '500', letterSpacing: 1 },
+  btnWrap: { flex: 1 },
+  btn: { height: 64, borderRadius: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.7)' },
+  btnText: { color: '#fff', fontSize: 20, fontWeight: '700', letterSpacing: 0.5 },
 });

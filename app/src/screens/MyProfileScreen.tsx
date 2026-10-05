@@ -5,10 +5,13 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Icon, IconName } from '../components/Icon';
 import { ProfileAvatar } from '../components/ProfileAvatar';
-import { GlowBackground } from '../components/GlowBackground';
+import { Backdrop } from '../components/Backdrop';
+import { Glass } from '../components/Glass';
+import { PressableScale, Reveal } from '../components/motion';
 import { Skeleton } from '../components/LoadingState';
 import { ErrorState } from '../components/ErrorState';
-import { colors, spacing } from '../theme';
+import { LinearGradient } from 'expo-linear-gradient';
+import { colors, gradient, spacing } from '../theme';
 import { getProfile } from '../api/home';
 import { useAsync } from '../hooks/useAsync';
 import { useAuth } from '../auth/AuthContext';
@@ -16,13 +19,17 @@ import type { AppStackParams } from '../navigation';
 
 type Nav = NativeStackNavigationProp<AppStackParams>;
 
-function MenuRow({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+function MenuRow({ icon, label, onPress, index, danger }: { icon: IconName; label: string; onPress: () => void; index: number; danger?: boolean }) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [s.row, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={label}>
-      <View style={s.rowIcon}><Icon name={icon} size={28} color={colors.primary} /></View>
-      <Text style={s.rowLabel}>{label}</Text>
-      <Icon name="chevron-forward" size={22} color={colors.primary} />
-    </Pressable>
+    <Reveal index={index + 2}>
+      <PressableScale onPress={onPress} scaleTo={0.98} accessibilityRole="button" accessibilityLabel={label}>
+        <Glass radius={22} style={s.row}>
+          <View style={[s.rowIcon, danger && { backgroundColor: 'rgba(254,202,202,0.8)' }]}><Icon name={icon} size={22} color={danger ? colors.error : colors.link} /></View>
+          <Text style={[s.rowLabel, danger && { color: colors.error }]}>{label}</Text>
+          <Icon name="chevron-forward" size={20} color={danger ? colors.error : colors.inactive} />
+        </Glass>
+      </PressableScale>
+    </Reveal>
   );
 }
 
@@ -50,18 +57,19 @@ export function MyProfileScreen() {
   const refer = () => Share.share({ message: 'Join me on Carping – reach vehicle owners instantly and stay safe on the road.' }).catch(() => {});
 
   return (
-    <SafeAreaView style={s.root} edges={['top', 'left', 'right']}>
-      <GlowBackground />
+    <View style={s.root}>
+    <Backdrop />
+    <SafeAreaView style={{ flex: 1 }} edges={['top', 'left', 'right']}>
       <View style={s.header}>
-        <Pressable onPress={() => nav.goBack()} style={s.back} accessibilityRole="button" accessibilityLabel="Go back" hitSlop={8}>
-          <Icon name="chevron-back" size={28} color={colors.text} />
-        </Pressable>
+        <PressableScale onPress={() => nav.goBack()} accessibilityRole="button" accessibilityLabel="Go back" hitSlop={8}>
+          <Glass radius={22} style={s.back}><Icon name="chevron-back" size={24} color={colors.text} /></Glass>
+        </PressableScale>
         <Text style={s.title} accessibilityRole="header">My Profile</Text>
         <View style={s.back} />
       </View>
 
-      <ScrollView contentContainerStyle={s.content}>
-        <View style={s.me}>
+      <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+        <Reveal index={0}><Glass radius={30} tone="strong" style={s.me}>
           {profile.loading ? (
             <>
               <Skeleton width={88} height={88} radius={44} />
@@ -76,45 +84,45 @@ export function MyProfileScreen() {
               </Pressable>
             </>
           )}
-        </View>
+        </Glass></Reveal>
         {profile.error ? <ErrorState error={profile.error} onRetry={profile.retry} compact /> : null}
 
-        <View style={s.divider} />
         <Text style={s.section} accessibilityRole="header">Account</Text>
 
-        <MenuRow icon="person-add-outline" label="Refer a Friend" onPress={refer} />
-        <MenuRow icon="download-outline" label="Invoices" onPress={() => nav.navigate('Invoices')} />
-        <MenuRow icon="chatbox-outline" label="Rate Us & Feedback" onPress={() => nav.navigate('Feedback')} />
-        <MenuRow icon="settings-outline" label="Settings" onPress={() => nav.navigate('Settings')} />
-        <MenuRow icon="help-circle-outline" label="Help & Support" onPress={() => nav.navigate('Help')} />
-        <MenuRow icon="log-out-outline" label="Logout" onPress={logout} />
+        <View style={{ gap: 12 }}>
+          <MenuRow index={0} icon="person-add-outline" label="Refer a Friend" onPress={refer} />
+          <MenuRow index={1} icon="download-outline" label="Invoices" onPress={() => nav.navigate('Invoices')} />
+          <MenuRow index={2} icon="chatbox-outline" label="Rate Us & Feedback" onPress={() => nav.navigate('Feedback')} />
+          <MenuRow index={3} icon="settings-outline" label="Settings" onPress={() => nav.navigate('Settings')} />
+          <MenuRow index={4} icon="help-circle-outline" label="Help & Support" onPress={() => nav.navigate('Help')} />
+          <MenuRow index={5} icon="log-out-outline" label="Logout" onPress={logout} danger />
+        </View>
       </ScrollView>
 
-      <Pressable style={s.fab} onPress={() => nav.navigate('Help')} accessibilityRole="button" accessibilityLabel="Chat with support">
-        <Icon name="chatbubbles-outline" size={32} color={colors.text} />
-      </Pressable>
+      <PressableScale style={s.fab} onPress={() => nav.navigate('Help')} accessibilityRole="button" accessibilityLabel="Chat with support">
+        <LinearGradient colors={gradient.primary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.fabFill}>
+          <Icon name="chatbubbles-outline" size={28} color={colors.text} />
+        </LinearGradient>
+      </PressableScale>
 
     </SafeAreaView>
+    </View>
   );
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#fff' },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.sm, height: 56 },
-  back: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
-  title: { flex: 1, textAlign: 'center', fontSize: 20, fontWeight: '500', color: colors.text },
-  content: { paddingHorizontal: spacing.lg, paddingBottom: 120, width: '100%', maxWidth: 560, alignSelf: 'center' },
-  me: { flexDirection: 'row', alignItems: 'center', marginTop: spacing.lg },
-  hi: { flex: 1, marginLeft: spacing.md, fontSize: 26, fontWeight: '600', color: colors.text },
-  edit: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  divider: { height: 1, backgroundColor: '#EEF0F2', marginTop: spacing.lg },
-  section: { fontSize: 26, fontWeight: '600', color: colors.text, marginTop: spacing.lg, marginBottom: spacing.sm },
-  row: { flexDirection: 'row', alignItems: 'center', minHeight: 72, borderBottomWidth: 1, borderBottomColor: '#EEF0F2' },
-  rowIcon: { width: 56, alignItems: 'flex-start' },
-  rowLabel: { flex: 1, fontSize: 19, color: colors.text, letterSpacing: 0.3 },
-  fab: {
-    position: 'absolute', right: 20, bottom: 32, width: 74, height: 74, borderRadius: 37, backgroundColor: colors.primary,
-    alignItems: 'center', justifyContent: 'center',
-    shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 8,
-  },
+  root: { flex: 1, backgroundColor: colors.bg },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.md, height: 60 },
+  back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  title: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '700', color: colors.text },
+  content: { paddingHorizontal: spacing.lg, paddingBottom: 130, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  me: { flexDirection: 'row', alignItems: 'center', marginTop: spacing.md, padding: 18 },
+  hi: { flex: 1, marginLeft: spacing.md, fontSize: 24, fontWeight: '800', color: colors.text },
+  edit: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.8)', alignItems: 'center', justifyContent: 'center' },
+  section: { fontSize: 22, fontWeight: '800', color: colors.text, marginTop: spacing.lg, marginBottom: 12, marginLeft: 4 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 64, paddingHorizontal: 16 },
+  rowIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(224,242,254,0.9)', alignItems: 'center', justifyContent: 'center' },
+  rowLabel: { flex: 1, fontSize: 17, fontWeight: '500', color: colors.text },
+  fab: { position: 'absolute', right: 20, bottom: 32, width: 64, height: 64, borderRadius: 32, shadowColor: '#0284C7', shadowOpacity: 0.45, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 8 },
+  fabFill: { flex: 1, borderRadius: 32, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'rgba(255,255,255,0.85)' },
 });

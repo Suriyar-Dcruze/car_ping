@@ -1,12 +1,17 @@
 import React, { useState } from 'react';
 import {
-  FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  FlatList, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Button } from '../components/Button';
 import { Banner } from '../components/Banner';
-import { colors, font, radius, spacing } from '../theme';
+import { Backdrop } from '../components/Backdrop';
+import { Glass } from '../components/Glass';
+import { GlassSheet } from '../components/GlassSheet';
+import { PressableScale, Reveal } from '../components/motion';
+import { colors, font, gradient, spacing } from '../theme';
 import { COUNTRIES, Country, isValidNational, sanitizeNational, toE164 } from '../utils/phone';
 import { requestOtp } from '../api/auth';
 import { ApiError } from '../api/client';
@@ -48,16 +53,23 @@ export function LoginScreen({ navigation }: NativeStackScreenProps<AuthStackPara
   };
 
   return (
-    <SafeAreaView style={s.root}>
+    <View style={s.root}>
+    <Backdrop />
+    <SafeAreaView style={{ flex: 1 }}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-          <View style={s.logo}><Text style={s.logoText}>C</Text></View>
-          <Text style={s.brand}>Carping</Text>
-          <Text style={s.title} accessibilityRole="header">Welcome to Carping</Text>
-          <Text style={s.sub}>Enter your registered mobile number to continue.</Text>
+        <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <Reveal index={0}>
+            <LinearGradient colors={gradient.primary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.logo}><Text style={s.logoText}>C</Text></LinearGradient>
+            <Text style={s.brand}>Carping</Text>
+          </Reveal>
+          <Reveal index={1}>
+            <Text style={s.title} accessibilityRole="header">Welcome to Carping</Text>
+            <Text style={s.sub}>Enter your registered mobile number to continue.</Text>
+          </Reveal>
 
-          <View style={[s.field, (showInvalid || error) && s.fieldErr]}>
-            <Pressable
+          <Reveal index={2}><Glass radius={28} tone="strong" style={s.card}>
+          <Glass radius={20} style={[s.field, (showInvalid || error) && s.fieldErr]}>
+            <PressableScale
               style={s.cc}
               onPress={() => setPicker(true)}
               accessibilityRole="button"
@@ -65,7 +77,7 @@ export function LoginScreen({ navigation }: NativeStackScreenProps<AuthStackPara
             >
               <Text style={s.ccText}>{country.flag} {country.code}</Text>
               <Text style={s.caret}>▾</Text>
-            </Pressable>
+            </PressableScale>
             <View style={s.divider} />
             <TextInput
               style={s.input}
@@ -83,7 +95,7 @@ export function LoginScreen({ navigation }: NativeStackScreenProps<AuthStackPara
               accessibilityLabel="Mobile number"
               onSubmitEditing={submit}
             />
-          </View>
+          </Glass>
           {showInvalid && !error ? (
             <Text style={s.hint}>Enter a valid {country.digits}-digit mobile number.</Text>
           ) : null}
@@ -93,29 +105,30 @@ export function LoginScreen({ navigation }: NativeStackScreenProps<AuthStackPara
           <View style={{ marginTop: spacing.lg }}>
             <Button title="Get OTP" onPress={submit} loading={loading} disabled={!valid} />
           </View>
+          </Glass></Reveal>
         </ScrollView>
       </KeyboardAvoidingView>
 
-      <Modal visible={picker} transparent animationType="slide" onRequestClose={() => setPicker(false)}>
-        <Pressable style={s.backdrop} onPress={() => setPicker(false)} />
-        <View style={s.sheet}>
-          <Text style={s.sheetTitle}>Select country</Text>
-          <FlatList
-            data={COUNTRIES}
-            keyExtractor={(c) => c.code}
-            renderItem={({ item }) => (
-              <Pressable
-                style={s.row}
-                onPress={() => { setCountry(item); setNational(sanitizeNational(national, item)); setPicker(false); }}
-              >
-                <Text style={s.rowText}>{item.flag}  {item.name}</Text>
-                <Text style={s.rowCode}>{item.code}</Text>
-              </Pressable>
-            )}
-          />
-        </View>
-      </Modal>
+      <GlassSheet visible={picker} onClose={() => setPicker(false)} maxHeight="70%">
+        <Text style={s.sheetTitle}>Select country</Text>
+        <FlatList
+          data={COUNTRIES}
+          style={{ maxHeight: 360 }}
+          keyExtractor={(c) => c.code}
+          renderItem={({ item }) => (
+            <PressableScale
+              style={s.row}
+              scaleTo={0.98}
+              onPress={() => { setCountry(item); setNational(sanitizeNational(national, item)); setPicker(false); }}
+            >
+              <Text style={s.rowText}>{item.flag}  {item.name}</Text>
+              <Text style={s.rowCode}>{item.code}</Text>
+            </PressableScale>
+          )}
+        />
+      </GlassSheet>
     </SafeAreaView>
+    </View>
   );
 }
 
@@ -127,24 +140,23 @@ function friendly(e: ApiError) {
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: spacing.lg, paddingTop: spacing.xl },
-  logo: { width: 56, height: 56, borderRadius: 16, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+  content: { padding: spacing.lg, paddingTop: spacing.xl, width: '100%', maxWidth: 480, alignSelf: 'center' },
+  card: { padding: 18 },
+  logo: { width: 60, height: 60, borderRadius: 20, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'rgba(255,255,255,0.85)', shadowColor: '#0284C7', shadowOpacity: 0.4, shadowRadius: 14, shadowOffset: { width: 0, height: 8 } },
   logoText: { color: colors.onPrimary, fontSize: 30, fontWeight: '800' },
   brand: { marginTop: spacing.sm, fontSize: font.body, fontWeight: '700', color: colors.link, letterSpacing: 0.5 },
-  title: { marginTop: spacing.xl, fontSize: font.title, fontWeight: '700', color: colors.text },
+  title: { marginTop: spacing.xl, fontSize: 34, fontWeight: '800', color: colors.text, letterSpacing: 0.3 },
   sub: { marginTop: spacing.sm, fontSize: font.body, color: colors.muted, marginBottom: spacing.lg },
-  field: { flexDirection: 'row', alignItems: 'center', borderWidth: 1.5, borderColor: colors.border, borderRadius: radius, height: 56, backgroundColor: colors.bg },
-  fieldErr: { borderColor: colors.error },
+  field: { flexDirection: 'row', alignItems: 'center', height: 56 },
+  fieldErr: { shadowColor: colors.error, shadowOpacity: 0.45, shadowRadius: 12, shadowOffset: { width: 0, height: 0 } },
   cc: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.md, height: '100%' },
   ccText: { fontSize: font.body, color: colors.text, fontWeight: '600' },
   caret: { marginLeft: 4, color: colors.muted },
   divider: { width: 1, height: 28, backgroundColor: colors.border },
   input: { flex: 1, paddingHorizontal: spacing.md, fontSize: font.body, color: colors.text, height: '100%' },
   hint: { marginTop: spacing.sm, color: colors.error, fontSize: font.small },
-  backdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.4)' },
-  sheet: { backgroundColor: colors.bg, padding: spacing.lg, borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '50%' },
-  sheetTitle: { fontSize: 18, fontWeight: '700', color: colors.text, marginBottom: spacing.md },
-  row: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 14 },
+  sheetTitle: { fontSize: 20, fontWeight: '800', color: colors.text, marginBottom: spacing.sm, paddingHorizontal: 8 },
+  row: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 14, paddingHorizontal: 8 },
   rowText: { fontSize: font.body, color: colors.text },
   rowCode: { fontSize: font.body, color: colors.muted },
 });

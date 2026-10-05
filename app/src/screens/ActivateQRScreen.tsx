@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { ScreenShell, EmptyState } from '../components/ScreenShell';
@@ -9,7 +9,9 @@ import { FormField } from '../components/FormField';
 import { Icon } from '../components/Icon';
 import { Skeleton } from '../components/LoadingState';
 import { ErrorState } from '../components/ErrorState';
-import { colors, font, shadow, spacing } from '../theme';
+import { Glass } from '../components/Glass';
+import { PressableScale, Reveal } from '../components/motion';
+import { colors, font, spacing } from '../theme';
 import { activateEtag, ETag, getMyVehicles } from '../api/home';
 import { ApiError } from '../api/client';
 import { useAsync } from '../hooks/useAsync';
@@ -74,10 +76,10 @@ export function ActivateQRScreen() {
         onChangeText={(t) => { setCode(t.toUpperCase()); setError(null); }}
         autoCapitalize="characters" autoCorrect={false}
       />
-      <Pressable style={s.scan} accessibilityRole="button" onPress={() => nav.navigate('QRScanner', { purpose: 'activate' })}>
-        <Icon name="scan-outline" size={20} />
+      <PressableScale style={s.scan} accessibilityRole="button" onPress={() => nav.navigate('QRScanner', { purpose: 'activate' })}>
+        <Icon name="scan-outline" size={20} color={colors.link} />
         <Text style={s.scanText}>Scan QR instead</Text>
-      </Pressable>
+      </PressableScale>
 
       <Text style={s.label}>Vehicle<Text style={{ color: '#EF4444' }}>*</Text></Text>
       {vehicles.loading ? <Skeleton height={64} radius={16} /> : vehicles.error ? <ErrorState error={vehicles.error} onRetry={vehicles.retry} /> :
@@ -91,14 +93,16 @@ export function ActivateQRScreen() {
             {vehicles.data!.map((v) => {
               const on = v.id === vehicleId;
               return (
-                <Pressable key={v.id} style={[s.veh, on && s.vehOn]} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => { setVehicleId(v.id); setError(null); }}>
-                  <Icon name="car-outline" size={24} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.reg}>{v.registrationNumber}</Text>
-                    <Text style={s.sub}>{[v.make, v.model].filter(Boolean).join(' ') || 'Vehicle'}</Text>
-                  </View>
-                  <Icon name={on ? 'radio-button-on' : 'radio-button-off'} size={22} color={on ? colors.text : colors.muted} />
-                </Pressable>
+                <PressableScale key={v.id} scaleTo={0.98} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => { setVehicleId(v.id); setError(null); }}>
+                  <Glass radius={22} tone={on ? 'tint' : 'default'} style={[s.veh, on && s.vehOn]}>
+                    <Icon name="car-outline" size={24} color={colors.link} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.reg}>{v.registrationNumber}</Text>
+                      <Text style={s.sub}>{[v.make, v.model].filter(Boolean).join(' ') || 'Vehicle'}</Text>
+                    </View>
+                    <Icon name={on ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={on ? colors.primaryDeep : colors.inactive} />
+                  </Glass>
+                </PressableScale>
               );
             })}
           </View>
@@ -116,9 +120,9 @@ const s = StyleSheet.create({
   intro: { fontSize: font.body, color: colors.muted, marginBottom: spacing.lg, lineHeight: 22 },
   scan: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', marginTop: -6, marginBottom: spacing.lg, paddingVertical: 6 },
   scanText: { color: colors.link, fontWeight: '600', fontSize: font.body },
-  label: { fontSize: 17, color: colors.text, marginBottom: 10 },
-  veh: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14, borderRadius: 16, borderWidth: 1.5, borderColor: colors.cardBorder, backgroundColor: colors.card, ...shadow },
-  vehOn: { borderColor: colors.primary, backgroundColor: '#F0F9FF' },
+  label: { fontSize: 15, fontWeight: '600', color: colors.text, marginBottom: 10, marginLeft: 6 },
+  veh: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14 },
+  vehOn: { shadowColor: '#0EA5E9', shadowOpacity: 0.4, shadowRadius: 14, shadowOffset: { width: 0, height: 0 } },
   reg: { fontSize: 16, fontWeight: '700', color: colors.text, letterSpacing: 0.5 },
   sub: { fontSize: font.small, color: colors.muted },
   none: { gap: 12 },

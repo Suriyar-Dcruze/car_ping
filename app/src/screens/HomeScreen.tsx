@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Backdrop } from '../components/Backdrop';
+import { PressableScale, Reveal } from '../components/motion';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { ProfileAvatar } from '../components/ProfileAvatar';
@@ -64,50 +66,62 @@ export function HomeScreen() {
   const Card = QuickActionCard;
 
   return (
-    <SafeAreaView style={s.root} edges={['top', 'left', 'right']}>
+    <View style={s.root}>
+    <Backdrop />
+    <SafeAreaView style={{ flex: 1 }} edges={['top', 'left', 'right']}>
       <ScrollView
         contentContainerStyle={s.content}
         keyboardShouldPersistTaps="handled"
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.link} />}
       >
-        <View style={s.header}>
-          {profile.loading ? <Skeleton width={60} height={60} radius={30} /> : <Pressable onPress={() => nav.navigate('MyProfile')} accessibilityRole="button" accessibilityLabel="Open my profile"><ProfileAvatar name={profile.data?.name} imageUrl={profile.data?.avatarUrl} /></Pressable>}
+        <Reveal index={0} style={s.header}>
+          {profile.loading ? <Skeleton width={60} height={60} radius={30} /> : <PressableScale onPress={() => nav.navigate('MyProfile')} accessibilityRole="button" accessibilityLabel="Open my profile"><ProfileAvatar name={profile.data?.name} imageUrl={profile.data?.avatarUrl} /></PressableScale>}
+          <View style={{ flex: 1 }}>
+            <Text style={s.hello}>Welcome back</Text>
+            <Text style={s.name} numberOfLines={1}>{profile.data?.name ?? ' '}</Text>
+          </View>
           <NotificationButton onPress={() => nav.navigate('Notifications')} />
-        </View>
+        </Reveal>
         {profile.error ? <ErrorState error={profile.error} onRetry={profile.retry} compact /> : null}
 
-        <Text style={s.heading} accessibilityRole="header">Search for Any Car Owner</Text>
-        <VehicleSearchBar value={query} onChange={(v) => { setQuery(v); setSearchError(null); }} onSubmit={search} loading={searching} hasError={!!searchError} />
-        {searchError ? <Text style={s.searchErr} accessibilityRole="alert">{searchError}</Text> : null}
+        <Reveal index={1}>
+          <Text style={s.heading} accessibilityRole="header">Search for Any Car Owner</Text>
+          <VehicleSearchBar value={query} onChange={(v) => { setQuery(v); setSearchError(null); }} onSubmit={search} loading={searching} hasError={!!searchError} />
+          {searchError ? <Text style={s.searchErr} accessibilityRole="alert">{searchError}</Text> : null}
+        </Reveal>
 
-        <View style={s.section}>
+        <Reveal index={2} style={s.section}>
           <PromoCarousel banners={banners.data} loading={banners.loading} error={banners.error} onRetry={banners.retry} padding={PAD} />
-        </View>
+        </Reveal>
 
         <View style={s.grid}>
           <View style={s.row}>
-            <Card label="Activate QR" icon="scan-outline" onPress={() => nav.navigate('ActivateQR')} />
-            <Card label="Add Vehicle" icon="add" onPress={() => nav.navigate('AddVehicle')} />
-            <Card label="My Vehicle" icon="car-outline" onPress={() => nav.navigate('MyVehicles')} />
+            <Card index={3} label="Activate QR" icon="scan-outline" onPress={() => nav.navigate('ActivateQR')} />
+            <Card index={4} label="Add Vehicle" icon="add" onPress={() => nav.navigate('AddVehicle')} />
+            <Card index={5} label="My Vehicle" icon="car-outline" onPress={() => nav.navigate('MyVehicles')} />
           </View>
           <View style={s.row}>
-            <Card label="Demo" icon="play-circle-outline" onPress={() => nav.navigate('Demo')} />
-            <Card label="Call Limit" icon="call-outline" badge={badge} badgeLoading={calls.loading} onPress={() => nav.navigate('CallLimit')} />
-            <Card label="View eTag" icon="qr-code-outline" onPress={() => nav.navigate('ViewETag')} />
+            <Card index={6} label="Demo" icon="play-circle-outline" onPress={() => nav.navigate('Demo')} />
+            <Card index={7} label="Call Limit" icon="call-outline" badge={badge} badgeLoading={calls.loading} onPress={() => nav.navigate('CallLimit')} />
+            <Card index={8} label="View eTag" icon="qr-code-outline" onPress={() => nav.navigate('ViewETag')} />
           </View>
         </View>
       </ScrollView>
     </SafeAreaView>
+    </View>
   );
 }
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  content: { paddingHorizontal: PAD, paddingTop: spacing.sm, paddingBottom: 56 }, // room for the elevated centre button
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.lg },
-  heading: { fontSize: 22, fontWeight: '700', color: colors.text, marginBottom: spacing.md },
+  content: { paddingHorizontal: PAD, paddingTop: spacing.sm, paddingBottom: 130 }, // clears the floating tab bar
+  header: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: spacing.lg },
+  hello: { fontSize: 13, color: colors.muted, fontWeight: '600' },
+  name: { fontSize: 22, fontWeight: '800', color: colors.text },
+  heading: { fontSize: 24, fontWeight: '800', color: colors.text, marginBottom: spacing.md, letterSpacing: 0.2 },
   searchErr: { marginTop: spacing.sm, marginLeft: spacing.sm, color: colors.error, fontSize: 14 },
   section: { marginTop: spacing.lg },
-  grid: { marginTop: spacing.lg, gap: 12 },
-  row: { flexDirection: 'row', gap: 12 },
+  grid: { marginTop: spacing.lg, gap: 14 },
+  row: { flexDirection: 'row', gap: 14 },
 });

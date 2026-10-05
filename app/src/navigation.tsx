@@ -1,5 +1,5 @@
 import React from 'react';
-import { NavigationContainer } from '@react-navigation/native';
+import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useAuth } from './auth/AuthContext';
@@ -19,6 +19,11 @@ import { EditProfileScreen } from './screens/EditProfileScreen';
 import { VehicleSheetScreen } from './screens/VehicleSheetScreen';
 import { QRScannerScreen } from './screens/QRScannerScreen';
 import type { Vehicle } from './api/home';
+import { colors } from './theme';
+
+// Screens paint their own gradient backdrop; this just keeps the gap between transitions the same sky colour.
+const theme = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: colors.bg, card: 'transparent', primary: colors.primaryDeep, text: colors.text, border: 'transparent' } };
+const stackOptions = { headerShown: false, animation: 'slide_from_right', fullScreenGestureEnabled: true, contentStyle: { backgroundColor: colors.bg } } as const;
 
 export type AuthStackParams = {
   Login: undefined;
@@ -49,15 +54,11 @@ const AuthStack = createNativeStackNavigator<AuthStackParams>();
 const AppStack = createNativeStackNavigator<AppStackParams>();
 const Tab = createBottomTabNavigator();
 
-// ScanQR is a slot for the elevated centre button; it opens the root-level QRScanner and is never rendered.
-const Nothing = () => null;
-
 function Tabs() {
   return (
-    <Tab.Navigator tabBar={(p) => <BottomNavigation {...p} />} screenOptions={{ headerShown: false }}>
+    <Tab.Navigator tabBar={(p) => <BottomNavigation {...p} />} screenOptions={{ headerShown: false, animation: 'shift', sceneStyle: { backgroundColor: colors.bg } }}>
       <Tab.Screen name="Home" component={HomeScreen} />
       <Tab.Screen name="Calls" component={CallsScreen} />
-      <Tab.Screen name="ScanQR" component={Nothing} />
       <Tab.Screen name="OrderList" component={OrderListScreen} />
       <Tab.Screen name="Shop" component={ShopScreen} />
     </Tab.Navigator>
@@ -68,12 +69,12 @@ export function RootNavigator() {
   const { status, pending } = useAuth();
   if (status === 'loading') return <SplashScreen />;
   return (
-    <NavigationContainer>
+    <NavigationContainer theme={theme}>
       {status === 'signedIn' ? (
-        <AppStack.Navigator screenOptions={{ headerShown: false }}>
+        <AppStack.Navigator screenOptions={stackOptions}>
           <AppStack.Screen name="Tabs" component={Tabs} />
           <AppStack.Screen name="VehicleDetails" component={VehicleDetailsScreen} />
-          <AppStack.Screen name="VehicleSheet" component={VehicleSheetScreen} options={{ presentation: 'transparentModal', animation: 'none' }} />
+          <AppStack.Screen name="VehicleSheet" component={VehicleSheetScreen} options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' }, fullScreenGestureEnabled: false }} />
           <AppStack.Screen name="ActivateQR" component={ActivateQRScreen} />
           <AppStack.Screen name="AddVehicle" component={AddVehicleScreen} />
           <AppStack.Screen name="MyVehicles" component={MyVehiclesScreen} />
@@ -87,10 +88,10 @@ export function RootNavigator() {
           <AppStack.Screen name="Feedback" component={FeedbackScreen} />
           <AppStack.Screen name="Settings" component={SettingsScreen} />
           <AppStack.Screen name="Help" component={HelpScreen} />
-          <AppStack.Screen name="QRScanner" component={QRScannerScreen} options={{ presentation: 'fullScreenModal' }} />
+          <AppStack.Screen name="QRScanner" component={QRScannerScreen} options={{ presentation: 'fullScreenModal', animation: 'fade_from_bottom', fullScreenGestureEnabled: false }} />
         </AppStack.Navigator>
       ) : (
-        <AuthStack.Navigator initialRouteName={pending ? 'VerifyOtp' : 'Login'} screenOptions={{ headerShown: false }}>
+        <AuthStack.Navigator initialRouteName={pending ? 'VerifyOtp' : 'Login'} screenOptions={stackOptions}>
           <AuthStack.Screen name="Login" component={LoginScreen} />
           <AuthStack.Screen name="VerifyOtp" component={OtpScreen} initialParams={pending ?? undefined} />
         </AuthStack.Navigator>
