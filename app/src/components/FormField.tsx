@@ -7,7 +7,7 @@ type Props = TextInputProps & {
   label: string; required?: boolean; error?: string | null; prefix?: string; readOnlyField?: boolean; multiline?: boolean;
 };
 
-/** Glass-pill labelled input; the rim lights up in sky blue while focused. */
+/** Glass-pill labelled input; the rim lights up in champagne while focused. */
 export function FormField({ label, required, error, prefix, readOnlyField, multiline, style, onFocus, onBlur, ...rest }: Props) {
   const [focused, setFocused] = useState(false);
   return (
@@ -38,11 +38,11 @@ export function FormField({ label, required, error, prefix, readOnlyField, multi
 const s = StyleSheet.create({
   group: { marginBottom: 18 },
   label: { fontSize: 15, fontWeight: '600', color: colors.text, marginBottom: 8, marginLeft: 6 },
-  star: { color: '#EF4444' },
+  star: { color: colors.error },
   box: { flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingHorizontal: 22 },
   boxMulti: { alignItems: 'flex-start', minHeight: 112, paddingTop: 4 },
-  focus: { shadowColor: '#0EA5E9', shadowOpacity: 0.4, shadowRadius: 14, shadowOffset: { width: 0, height: 0 } },
-  err: { shadowColor: colors.error, shadowOpacity: 0.35, shadowRadius: 12, shadowOffset: { width: 0, height: 0 } },
+  focus: { borderColor: colors.accent, borderWidth: 1 },
+  err: { borderColor: colors.error, borderWidth: 1 },
   prefix: { fontSize: font.body, color: colors.text, fontWeight: '500' },
   sep: { width: 1, height: 28, backgroundColor: colors.border, marginHorizontal: 14 },
   input: { flex: 1, fontSize: 17, color: colors.text, height: 54, letterSpacing: 0.3 },

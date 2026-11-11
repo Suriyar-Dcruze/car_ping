@@ -2,7 +2,8 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { config } from '../config.js';
 import { ApiError } from '../utils/errors.js';
-import { publicView } from './vehicles.js';
+import { publicView, maskName } from './vehicles.js';
+import { iceServers, isBusy, isUserOnline, recordCall, ring } from '../services/calls.js';
 import { notify } from '../services/notify.js';
 import { pool } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
@@ -12,7 +13,8 @@ calls.use(requireAuth);
 calls.get('/limit', async (req, res, next) => {
   try {
     const { rows } = await pool.query('SELECT used, limit_total FROM call_limits WHERE user_id = $1', [req.user.id]);
-    res.json({ used: rows[0]?.used ?? 0, limit: rows[0]?.limit_total ?? 0 });
+    // No row yet = never called: show the allowance they will get on their first call.
+    res.json({ used: rows[0]?.used ?? 0, limit: rows[0]?.limit_total ?? config.callLimitDefault });
   } catch (e) { next(e); }
 });
 
@@ -31,6 +33,67 @@ calls.get('/', async (req, res, next) => {
         id: String(r.id), caller: r.caller_label, direction: r.direction, status: r.status,
         vehicle: r.registration_number, at: r.created_at,
       })),
+    });
+  } catch (e) { next(e); }
+});
+
+const callLimiter = rateLimit({
+  windowMs: 60_000,
+  limit: config.ipLimits.calls,
+  keyGenerator: (req) => `u${req.user.id}`,
+  validate: { keyGeneratorIpFallback: false },
+  handler: (_req, res) => res.status(429).json({ success: false, message: 'Too many calls. Please wait a minute and try again' }),
+});
+
+/**
+ * Starts an in-app (WebRTC) call to a vehicle's owner. Nobody's phone number is used or shared: the owner's app
+ * rings over socket.io and the two apps talk directly. One call is reserved from the caller's allowance and given
+ * back if the owner doesn't answer.
+ */
+calls.post('/connect', callLimiter, async (req, res, next) => {
+  try {
+    const vehicleId = String(req.body?.vehicleId ?? '');
+    if (!/^\d{1,18}$/.test(vehicleId)) throw new ApiError(400, 'Please choose a vehicle to call about');
+    const { rows } = await pool.query(
+      `SELECT v.id, v.registration_number, u.id AS owner_id, u.name AS owner_name
+       FROM vehicles v JOIN users u ON u.id = v.user_id WHERE v.id = $1 AND u.is_active = TRUE`,
+      [vehicleId],
+    );
+    const v = rows[0];
+    if (!v) throw new ApiError(404, "This vehicle's owner can't be reached on Carping");
+    if (String(v.owner_id) === String(req.user.id)) throw new ApiError(400, 'This is your own vehicle');
+    if (isBusy(req.user.id)) throw new ApiError(409, "You're already on a call");
+    if (isBusy(v.owner_id)) throw new ApiError(409, 'The owner is on another call. Please try again shortly');
+
+    // Reserve one call from the allowance atomically (row created with the default allowance on first use).
+    await pool.query('INSERT INTO call_limits (user_id, limit_total) VALUES ($1, $2) ON CONFLICT (user_id) DO NOTHING', [req.user.id, config.callLimitDefault]);
+    const { rows: lim } = await pool.query(
+      `UPDATE call_limits SET used = used + 1, updated_at = now() WHERE user_id = $1 AND used < limit_total RETURNING used, limit_total`,
+      [req.user.id],
+    );
+    if (!lim[0]) throw new ApiError(403, "You've used all your calls. Please top up your call limit to call again");
+
+    const call = {
+      callerId: req.user.id, ownerId: v.owner_id, vehicleId: v.id, registration: v.registration_number,
+      callerLabel: maskName(req.user.name) ?? 'A Carping user', ownerLabel: maskName(v.owner_name) ?? 'Vehicle owner',
+    };
+    if (!(await isUserOnline(v.owner_id))) {
+      // Owner's app isn't open: log it as missed (no call used) and let them know someone tried.
+      await recordCall(call, false, true);
+      await notify(v.owner_id, 'alert', `Missed call about ${v.registration_number}`, 'Someone tried to reach you through Carping about your vehicle. Keep the app open to receive calls.');
+      throw new ApiError(409, "The owner isn't available right now. We've let them know you tried to call");
+    }
+
+    const session = ring(call);
+    res.json({
+      success: true,
+      callId: session.id,
+      ownerLabel: call.ownerLabel,
+      registration: call.registration,
+      iceServers: iceServers(),
+      used: lim[0].used,
+      limit: lim[0].limit_total,
+      ringSeconds: config.callRingSeconds,
     });
   } catch (e) { next(e); }
 });

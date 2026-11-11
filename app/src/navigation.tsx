@@ -18,10 +18,12 @@ import { MyProfileScreen } from './screens/MyProfileScreen';
 import { EditProfileScreen } from './screens/EditProfileScreen';
 import { VehicleSheetScreen } from './screens/VehicleSheetScreen';
 import { QRScannerScreen } from './screens/QRScannerScreen';
+import { CreateAccountScreen } from './screens/CreateAccountScreen';
+import { CallProvider } from './call/CallContext';
 import type { Vehicle } from './api/home';
 import { colors } from './theme';
 
-// Screens paint their own gradient backdrop; this just keeps the gap between transitions the same sky colour.
+// Screens paint their own flat canvas; this just keeps the gap between transitions the same grey (dark for sign-in).
 const theme = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: colors.bg, card: 'transparent', primary: colors.primaryDeep, text: colors.text, border: 'transparent' } };
 const stackOptions = { headerShown: false, animation: 'slide_from_right', fullScreenGestureEnabled: true, contentStyle: { backgroundColor: colors.bg } } as const;
 
@@ -51,6 +53,7 @@ export type AppStackParams = {
 };
 
 const AuthStack = createNativeStackNavigator<AuthStackParams>();
+const SetupStack = createNativeStackNavigator<{ CreateAccount: undefined }>();
 const AppStack = createNativeStackNavigator<AppStackParams>();
 const Tab = createBottomTabNavigator();
 
@@ -66,15 +69,21 @@ function Tabs() {
 }
 
 export function RootNavigator() {
-  const { status, pending } = useAuth();
+  const { status, pending, needsProfile } = useAuth();
   if (status === 'loading') return <SplashScreen />;
   return (
     <NavigationContainer theme={theme}>
-      {status === 'signedIn' ? (
+      {status === 'signedIn' && needsProfile ? (
+        // New account: finish sign-up (name) before entering the app.
+        <SetupStack.Navigator screenOptions={{ ...stackOptions, contentStyle: { backgroundColor: colors.dark } }}>
+          <SetupStack.Screen name="CreateAccount" component={CreateAccountScreen} />
+        </SetupStack.Navigator>
+      ) : status === 'signedIn' ? (
+        <CallProvider>
         <AppStack.Navigator screenOptions={stackOptions}>
           <AppStack.Screen name="Tabs" component={Tabs} />
           <AppStack.Screen name="VehicleDetails" component={VehicleDetailsScreen} />
-          <AppStack.Screen name="VehicleSheet" component={VehicleSheetScreen} options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' }, fullScreenGestureEnabled: false }} />
+          <AppStack.Screen name="VehicleSheet" component={VehicleSheetScreen} options={{ presentation: 'containedTransparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' }, fullScreenGestureEnabled: false }} />
           <AppStack.Screen name="ActivateQR" component={ActivateQRScreen} />
           <AppStack.Screen name="AddVehicle" component={AddVehicleScreen} />
           <AppStack.Screen name="MyVehicles" component={MyVehiclesScreen} />
@@ -90,8 +99,9 @@ export function RootNavigator() {
           <AppStack.Screen name="Help" component={HelpScreen} />
           <AppStack.Screen name="QRScanner" component={QRScannerScreen} options={{ presentation: 'fullScreenModal', animation: 'fade_from_bottom', fullScreenGestureEnabled: false }} />
         </AppStack.Navigator>
+        </CallProvider>
       ) : (
-        <AuthStack.Navigator initialRouteName={pending ? 'VerifyOtp' : 'Login'} screenOptions={stackOptions}>
+        <AuthStack.Navigator initialRouteName={pending ? 'VerifyOtp' : 'Login'} screenOptions={{ ...stackOptions, contentStyle: { backgroundColor: colors.dark } }}>
           <AuthStack.Screen name="Login" component={LoginScreen} />
           <AuthStack.Screen name="VerifyOtp" component={OtpScreen} initialParams={pending ?? undefined} />
         </AuthStack.Navigator>

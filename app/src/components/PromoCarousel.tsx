@@ -33,7 +33,7 @@ export function PromoCarousel({ banners, loading, error, onRetry, padding }: Pro
     return () => clearInterval(id);
   }, [count, width]);
 
-  if (loading) return <Skeleton height={150} radius={20} />;
+  if (loading) return <Skeleton height={92} radius={28} />;
   if (error) return <ErrorState error={error} onRetry={onRetry} compact />;
   if (!banners?.length) return null;
 
@@ -58,10 +58,13 @@ export function PromoCarousel({ banners, loading, error, onRetry, padding }: Pro
         onMomentumScrollEnd={onEnd}
         getItemLayout={(_, i) => ({ length: width + GAP, offset: (width + GAP) * i, index: i })}
         style={{ overflow: 'visible' }}
+        contentContainerStyle={{ paddingBottom: 12 }}
       />
-      <View style={s.dots} accessibilityLabel={`Slide ${index + 1} of ${count}`}>
-        {banners.map((b, i) => <Dot key={b.id} on={i === index} />)}
-      </View>
+      {count > 1 ? (
+        <View style={s.dots} pointerEvents="none" accessibilityLabel={`Slide ${index + 1} of ${count}`}>
+          {banners.map((b, i) => <Dot key={b.id} on={i === index} />)}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -69,10 +72,11 @@ export function PromoCarousel({ banners, loading, error, onRetry, padding }: Pro
 function Dot({ on }: { on: boolean }) {
   const v = useRef(new Animated.Value(on ? 1 : 0)).current;
   useEffect(() => { Animated.spring(v, { toValue: on ? 1 : 0, damping: 15, stiffness: 180, useNativeDriver: false }).start(); }, [on, v]);
-  return <Animated.View style={[s.dot, { width: v.interpolate({ inputRange: [0, 1], outputRange: [8, 22] }), backgroundColor: v.interpolate({ inputRange: [0, 1], outputRange: [colors.dot, colors.primaryDeep] }) }]} />;
+  return <Animated.View style={[s.dot, { width: v.interpolate({ inputRange: [0, 1], outputRange: [6, 18] }), backgroundColor: v.interpolate({ inputRange: [0, 1], outputRange: [colors.dot, colors.primaryDeep] }) }]} />;
 }
 
 const s = StyleSheet.create({
-  dots: { flexDirection: 'row', justifyContent: 'center', gap: 8, marginTop: 14 },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.dot },
+  // Pager tucks under the card's text, bottom-left.
+  dots: { position: 'absolute', bottom: 24, left: 20, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.dot },
 });

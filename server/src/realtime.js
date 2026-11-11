@@ -5,6 +5,10 @@ import { pool } from './db.js';
 
 let io = null;
 const room = (userId) => `user:${userId}`;
+const connectionHandlers = [];
+
+/** Lets features (e.g. calls) add their own socket event handlers to every authenticated connection. */
+export const onSocketConnection = (fn) => { connectionHandlers.push(fn); };
 
 /** Attaches socket.io to the HTTP server. Clients authenticate with their JWT and join a private per-user room. */
 export function initRealtime(httpServer) {
@@ -20,9 +24,15 @@ export function initRealtime(httpServer) {
       next(new Error('unauthorized'));
     }
   });
-  io.on('connection', (socket) => { socket.join(room(socket.data.userId)); });
+  io.on('connection', (socket) => {
+    socket.join(room(socket.data.userId));
+    connectionHandlers.forEach((fn) => fn(socket));
+  });
   return io;
 }
+
+/** True when the user has at least one app connected right now (so they can be rung). */
+export const isUserOnline = async (userId) => !!io && (await io.in(room(userId)).fetchSockets()).length > 0;
 
 export const emitToUser = (userId, event, payload) => { io?.to(room(userId)).emit(event, payload); };
 export const closeRealtime = () => new Promise((r) => (io ? io.close(() => r()) : r()));

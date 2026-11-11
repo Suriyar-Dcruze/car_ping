@@ -90,17 +90,17 @@ export function DemoScreen() {
 
 const s = StyleSheet.create({
   card: { padding: 28, alignItems: 'center' },
-  big: { fontSize: 56, fontWeight: '800', color: colors.text },
-  track: { alignSelf: 'stretch', height: 8, borderRadius: 4, backgroundColor: 'rgba(15,23,42,0.08)', marginTop: spacing.md, overflow: 'hidden' },
+  big: { fontSize: 56, fontWeight: '600', color: colors.text },
+  track: { alignSelf: 'stretch', height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.1)', marginTop: spacing.md, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 4, backgroundColor: colors.primary },
   sub: { fontSize: font.small, color: colors.muted },
   vcard: { padding: 18 },
   vhead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   reg: { fontSize: 17, fontWeight: '700', color: colors.text, letterSpacing: 0.5 },
-  count: { fontSize: font.small, fontWeight: '600', color: colors.link },
-  tag: { alignItems: 'center', marginTop: spacing.md, paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: 'rgba(15,23,42,0.08)' },
-  qr: { padding: 16, backgroundColor: '#fff', borderRadius: 22, shadowColor: '#0B5C8F', shadowOpacity: 0.15, shadowRadius: 14, shadowOffset: { width: 0, height: 6 } },
+  count: { fontSize: font.small, fontWeight: '600', color: colors.accent },
+  tag: { alignItems: 'center', marginTop: spacing.md, paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: colors.border },
+  qr: { padding: 16, backgroundColor: '#fff', borderRadius: 22, shadowColor: '#000000', shadowOpacity: 0.3, shadowRadius: 14, shadowOffset: { width: 0, height: 6 } },
   code: { marginTop: spacing.md, fontSize: 18, fontWeight: '700', letterSpacing: 1, color: colors.text },
-  video: { aspectRatio: 16 / 9, borderRadius: 28, backgroundColor: '#0F2A43', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  video: { aspectRatio: 16 / 9, borderRadius: 28, backgroundColor: colors.tile, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   play: { width: 80, height: 80, alignItems: 'center', justifyContent: 'center' },
 });

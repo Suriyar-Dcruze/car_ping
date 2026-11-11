@@ -31,7 +31,7 @@ export function GlassSheet({ visible, onClose, children, maxHeight }: { visible:
       <Animated.View style={[s.backdrop, { opacity: fade }]}><Pressable style={{ flex: 1 }} onPress={close} accessibilityLabel="Close" /></Animated.View>
       <View style={s.end} pointerEvents="box-none">
         <Animated.View style={[s.sheetWrap, { transform: [{ translateY: y }] }]}>
-          <Glass tone="strong" intensity={70} radius={32} style={[s.sheet, maxHeight != null && { maxHeight }]}>
+          <Glass tone="dark" radius={32} style={[s.sheet, maxHeight != null && { maxHeight }]}>
             <SafeAreaView edges={['bottom']}>
               <View style={s.grab} />
               {children}
@@ -44,9 +44,9 @@ export function GlassSheet({ visible, onClose, children, maxHeight }: { visible:
 }
 
 const s = StyleSheet.create({
-  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(11,27,43,0.35)' },
+  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.6)' },
   end: { flex: 1, justifyContent: 'flex-end' },
   sheetWrap: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: 8 },
   sheet: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6 },
-  grab: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: 'rgba(15,23,42,0.18)', marginBottom: 12 },
+  grab: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.25)', marginBottom: 12 },
 });

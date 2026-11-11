@@ -18,11 +18,11 @@ function CallRow({ c, index }: { c: CallLog; index: number }) {
   const when = new Date(c.at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   return (
     <Reveal index={index}><Glass radius={22} tone={missed ? 'danger' : 'default'} style={s.row}>
-      <View style={[s.icon, missed && { backgroundColor: 'rgba(254,202,202,0.8)' }]}>
-        <Icon name={missed ? 'call-outline' : c.direction === 'outgoing' ? 'arrow-up-outline' : 'arrow-down-outline'} size={22} color={missed ? '#DC2626' : colors.link} />
+      <View style={[s.icon, missed && { backgroundColor: colors.errorBg }]}>
+        <Icon name={missed ? 'call-outline' : c.direction === 'outgoing' ? 'arrow-up-outline' : 'arrow-down-outline'} size={22} color={missed ? colors.error : colors.link} />
       </View>
       <View style={{ flex: 1 }}>
-        <Text style={[s.name, missed && { color: '#DC2626' }]}>{c.caller || 'Unknown caller'}</Text>
+        <Text style={[s.name, missed && { color: colors.error }]}>{c.caller || 'Unknown caller'}</Text>
         <Text style={s.sub}>{[c.vehicle, missed ? 'Missed' : c.direction === 'outgoing' ? 'Outgoing' : 'Incoming'].filter(Boolean).join(' · ')}</Text>
       </View>
       <Text style={s.sub}>{when}</Text>
@@ -52,7 +52,7 @@ export function CallsScreen() {
 
 const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
-  icon: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(224,242,254,0.9)', alignItems: 'center', justifyContent: 'center' },
+  icon: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.tile, alignItems: 'center', justifyContent: 'center' },
   name: { fontSize: 16, fontWeight: '700', color: colors.text },
   sub: { fontSize: 12, color: colors.muted, marginTop: 2 },
 });

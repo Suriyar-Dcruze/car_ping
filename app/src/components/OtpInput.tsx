@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Glass } from './Glass';
 import { colors } from '../theme';
 
 type Props = { value: string; onChange: (v: string) => void; length?: number; editable?: boolean; hasError?: boolean };
@@ -10,7 +9,7 @@ type Props = { value: string; onChange: (v: string) => void; length?: number; ed
  * the six boxes only display its value. This avoids focus-juggling between separate inputs.
  */
 export function OtpInput({ value, onChange, length = 6, editable = true, hasError }: Props) {
-  const input = useRef<TextInput>(null);
+  const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [focused, setFocused] = useState(false);
 
   useEffect(() => {
@@ -26,10 +25,10 @@ export function OtpInput({ value, onChange, length = 6, editable = true, hasErro
         {Array.from({ length }, (_, i) => {
           const isActive = focused && editable && i === active && value.length < length;
           return (
-            <Glass key={i} radius={16} tone={value[i] ? 'strong' : 'default'} style={[s.box, isActive && s.active, hasError && s.err]}>
+            <View key={i} style={[s.box, value[i] ? s.filled : s.empty, isActive && s.active, hasError && s.err]}>
               <Text style={s.digit}>{value[i] ?? ''}</Text>
               {isActive ? <View style={s.caret} /> : null}
-            </Glass>
+            </View>
           );
         })}
       </View>
@@ -57,11 +56,14 @@ const BOX = 48;
 const s = StyleSheet.create({
   wrap: { alignSelf: 'stretch' },
   row: { flexDirection: 'row', justifyContent: 'space-between' },
-  box: { width: BOX, height: 58, alignItems: 'center', justifyContent: 'center' },
-  active: { shadowColor: '#0EA5E9', shadowOpacity: 0.55, shadowRadius: 12, shadowOffset: { width: 0, height: 0 } },
-  err: { shadowColor: colors.error, shadowOpacity: 0.5, shadowRadius: 10, shadowOffset: { width: 0, height: 0 } },
-  digit: { fontSize: 24, fontWeight: '700', color: colors.text },
-  caret: { position: 'absolute', width: 2, height: 24, backgroundColor: colors.primary },
+  // Built for the dark sign-in canvas: ghost boxes that turn solid white once a digit lands.
+  box: { width: BOX, height: 60, borderRadius: 18, borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
+  empty: { backgroundColor: 'rgba(255,255,255,0.10)' },
+  filled: { backgroundColor: '#FFFFFF' },
+  active: { borderColor: '#FFFFFF' },
+  err: { borderColor: '#FF6B6B' },
+  digit: { fontSize: 24, fontWeight: '600', color: colors.ink },
+  caret: { position: 'absolute', width: 2, height: 24, borderRadius: 1, backgroundColor: '#FFFFFF' },
   // Covers the row so taps/long-press paste hit the real input; invisible.
   hidden: {
     position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: 0.011, color: 'transparent',

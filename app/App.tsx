@@ -1,6 +1,7 @@
 import React from 'react';
 import { Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { useFonts, Unbounded_700Bold } from '@expo-google-fonts/unbounded';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider } from './src/auth/AuthContext';
 import { RootNavigator } from './src/navigation';
@@ -14,11 +15,13 @@ if (Platform.OS === 'web' && typeof document !== 'undefined') {
 }
 
 export default function App() {
+  const [fontsLoaded, fontError] = useFonts({ Unbounded_700Bold });
+  if (!fontsLoaded && !fontError) return null; // a few ms; falls back to the system font if loading fails
   return (
     <SafeAreaProvider>
       <AuthProvider>
         <RootNavigator />
-        <StatusBar style="auto" />
+        <StatusBar style="light" />
       </AuthProvider>
     </SafeAreaProvider>
   );

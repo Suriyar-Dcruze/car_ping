@@ -11,8 +11,9 @@ import { ErrorState } from '../components/ErrorState';
 import { Glass } from '../components/Glass';
 import { FormField } from '../components/FormField';
 import { PressableScale, Reveal } from '../components/motion';
-import { colors, font, spacing } from '../theme';
-import { addVehicle, removeVehicle, getMyVehicles, Vehicle } from '../api/home';
+import { colors, font, fonts, spacing } from '../theme';
+import { addVehicle, removeVehicle, getETagsByVehicle, getMyVehicles, Vehicle } from '../api/home';
+import QRCode from 'react-native-qrcode-svg';
 import { ApiError } from '../api/client';
 import { useAsync } from '../hooks/useAsync';
 import { isValidVehicleNumber, normalizeVehicleNumber } from '../utils/vehicle';
@@ -31,7 +32,7 @@ function VehicleRow({ v, onPress, onRemove, index }: { v: Vehicle; onPress: () =
             <Text style={s.sub}>{[v.make, v.model].filter(Boolean).join(' ') || 'Vehicle'}</Text>
           </View>
           <PressableScale onPress={onRemove} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Remove ${v.registrationNumber}`} style={s.trash}>
-            <Icon name="trash-outline" size={20} color="#DC2626" />
+            <Icon name="trash-outline" size={20} color={colors.error} />
           </PressableScale>
         </Glass>
       </PressableScale>
@@ -79,18 +80,48 @@ export function MyVehiclesScreen() {
 export function VehicleDetailsScreen() {
   const { params } = useRoute<RouteProp<AppStackParams, 'VehicleDetails'>>();
   const v = params.vehicle;
+  const etags = useAsync(getETagsByVehicle);
+  const tags = etags.data?.find((x) => x.vehicle.id === v.id)?.etags ?? [];
   const rows: [string, string | null | undefined][] = [
     ['Registration number', v.registrationNumber],
     ['Make', v.make], ['Model', v.model],
     ['Owner', v.ownerName],
   ];
+  // One card: the eTag (QR, number, status) on top when the vehicle has one, the vehicle's details underneath.
   return (
     <ScreenShell title="Vehicle Details">
       <Reveal><Glass radius={26} tone="strong" style={s.card}>
+        {etags.loading ? (
+          <Skeleton height={220} radius={22} style={{ marginBottom: spacing.md }} />
+        ) : tags.length ? (
+          <>
+            <Text style={s.tagTitle}>Vehicle eTag</Text>
+            {tags.map((t, i) => {
+              const active = t.status === 'active';
+              return (
+                <View key={t.code} style={[s.tag, i > 0 && s.tagSep]}>
+                  <View style={s.qr}><QRCode value={t.code} size={150} /></View>
+                  <Text style={s.k}>eTag number</Text>
+                  <Text style={s.tagCode} selectable>{t.code}</Text>
+                  <View style={[s.status, active && s.statusOn]}>
+                    <Icon name={active ? 'checkmark-circle' : 'time-outline'} size={14} color={active ? colors.accent : colors.muted} />
+                    <Text style={[s.statusText, active && { color: colors.accent }]}>
+                      {active ? 'Active' : 'Not activated'}{t.assignedAt ? ` · since ${new Date(t.assignedAt).toLocaleDateString()}` : ''}
+                    </Text>
+                  </View>
+                </View>
+              );
+            })}
+            <View style={s.divider} />
+          </>
+        ) : null}
+
+        <Text style={s.tagTitle}>Vehicle details</Text>
         {rows.filter(([, val]) => val).map(([k, val]) => (
           <View key={k} style={s.kv}><Text style={s.k}>{k}</Text><Text style={s.v}>{val}</Text></View>
         ))}
       </Glass></Reveal>
+
       <Text style={[s.sub, { marginTop: spacing.md }]}>Owner contact details are private.</Text>
     </ScreenShell>
   );
@@ -129,12 +160,21 @@ export function AddVehicleScreen() {
 
 const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16 },
-  rowIcon: { width: 46, height: 46, borderRadius: 23, backgroundColor: 'rgba(224,242,254,0.9)', alignItems: 'center', justifyContent: 'center' },
-  trash: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(254,226,226,0.85)' },
-  reg: { fontSize: 17, fontWeight: '800', color: colors.text, letterSpacing: 0.5 },
+  rowIcon: { width: 46, height: 46, borderRadius: 23, backgroundColor: colors.tile, alignItems: 'center', justifyContent: 'center' },
+  trash: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.errorBg },
+  reg: { fontSize: 17, fontWeight: '600', color: colors.text, letterSpacing: 0.5 },
   sub: { fontSize: font.small, color: colors.muted },
   card: { padding: 20 },
   kv: { paddingVertical: 10 },
   k: { fontSize: 12, color: colors.muted, marginBottom: 2, fontWeight: '600' },
   v: { fontSize: 18, fontWeight: '700', color: colors.text },
+  tagTitle: { fontFamily: fonts.display, fontSize: 19, color: colors.text, letterSpacing: -0.5, marginBottom: 4 },
+  tag: { alignItems: 'center', paddingTop: spacing.md, gap: 4 },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginVertical: spacing.lg },
+  tagSep: { marginTop: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  qr: { padding: 14, backgroundColor: '#FFFFFF', borderRadius: 22, marginBottom: spacing.md },
+  tagCode: { fontSize: 20, fontWeight: '700', letterSpacing: 1.2, color: colors.text },
+  status: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: colors.tile },
+  statusOn: { backgroundColor: 'rgba(212,180,131,0.14)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(212,180,131,0.45)' },
+  statusText: { fontSize: 12.5, fontWeight: '600', color: colors.muted },
 });

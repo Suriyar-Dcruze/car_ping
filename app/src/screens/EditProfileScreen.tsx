@@ -5,16 +5,16 @@ import { useNavigation } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
 import { PhotoSourceSheet } from '../components/PhotoSourceSheet';
 import { Icon } from '../components/Icon';
+import { IconButton } from '../components/IconButton';
 import { ProfileAvatar } from '../components/ProfileAvatar';
 import { Backdrop } from '../components/Backdrop';
 import { Glass } from '../components/Glass';
-import { PressableScale } from '../components/motion';
 import { FormField } from '../components/FormField';
 import { Button } from '../components/Button';
 import { Banner } from '../components/Banner';
 import { Skeleton } from '../components/LoadingState';
 import { ErrorState } from '../components/ErrorState';
-import { colors, spacing } from '../theme';
+import { colors, fonts, spacing } from '../theme';
 import { getProfile, removeAvatar, updateProfile, uploadAvatar } from '../api/home';
 import { ApiError } from '../api/client';
 import { useAsync } from '../hooks/useAsync';
@@ -121,11 +121,8 @@ export function EditProfileScreen() {
     <Backdrop />
     <SafeAreaView style={{ flex: 1 }} edges={['top', 'left', 'right']}>
       <View style={s.header}>
-        <PressableScale onPress={() => nav.goBack()} accessibilityRole="button" accessibilityLabel="Go back" hitSlop={8}>
-          <Glass radius={22} style={s.back}><Icon name="chevron-back" size={24} color={colors.text} /></Glass>
-        </PressableScale>
+        <IconButton icon="chevron-back" label="Go back" onPress={() => nav.goBack()} />
         <Text style={s.title} accessibilityRole="header">Edit Profile</Text>
-        <View style={s.back} />
       </View>
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -135,7 +132,7 @@ export function EditProfileScreen() {
               <Pressable onPress={() => setSheet(true)} disabled={photoBusy} accessibilityRole="button" accessibilityLabel="Change profile photo">
                 <ProfileAvatar name={form.name || profile.data?.name} imageUrl={avatarUrl} size={130} />
                 {photoBusy ? <View style={s.busy}><ActivityIndicator color="#fff" /></View> : null}
-                <Glass radius={20} tone="strong" style={s.camBadge}><Icon name="camera" size={20} color={colors.link} /></Glass>
+                <Glass radius={20} tone="solid" style={s.camBadge}><Icon name="camera" size={20} color={colors.ink} /></Glass>
               </Pressable>
             </View>
             {photoError ? <View style={{ marginBottom: spacing.md, marginTop: -spacing.md }}><Banner kind="error" text={photoError} /></View> : null}
@@ -173,9 +170,8 @@ export function EditProfileScreen() {
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.md, height: 60 },
-  back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  title: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '700', color: colors.text },
+  header: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, alignItems: 'flex-start' },
+  title: { marginTop: spacing.md, fontFamily: fonts.display, fontSize: 28, lineHeight: 36, color: colors.text, letterSpacing: -0.8 },
   scroll: { flexGrow: 1, alignItems: 'center' },
   content: { width: '100%', maxWidth: 560, paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: 48 },
   avatarWrap: { alignSelf: 'center', marginBottom: spacing.xl },

@@ -19,7 +19,7 @@ function TabItem({ focused, item, onPress }: { focused: boolean; item: (typeof I
   useEffect(() => {
     Animated.spring(v, { toValue: focused ? 1 : 0, damping: 14, stiffness: 220, useNativeDriver: true }).start();
   }, [focused, v]);
-  const color = focused ? colors.link : colors.muted;
+  const color = focused ? colors.ink : 'rgba(255,255,255,0.5)';
   return (
     <Pressable style={s.item} onPress={onPress} accessibilityRole="tab" accessibilityState={{ selected: focused }} accessibilityLabel={item.label}>
       <Animated.View style={{ alignItems: 'center', gap: 2, transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [1, 1.06] }) }] }}>
@@ -31,7 +31,7 @@ function TabItem({ focused, item, onPress }: { focused: boolean; item: (typeof I
 }
 
 /**
- * Floating Liquid Glass navigation: a capsule holding the four tabs, with a glass "lens" that slides (and stretches
+ * Floating navigation: a dark capsule holding the four tabs, with a white chip that slides (and stretches
  * a little in flight) to the selected tab, plus a separate round Scan button that opens the root-level scanner.
  */
 export function BottomNavigation({ state, navigation }: BottomTabBarProps) {
@@ -53,11 +53,11 @@ export function BottomNavigation({ state, navigation }: BottomTabBarProps) {
 
   return (
     <View style={[s.wrap, { bottom: Math.max(insets.bottom, 10) }]} pointerEvents="box-none">
-      <Glass radius={34} intensity={55} style={s.bar} interactive>
+      <Glass radius={34} tone="dark" style={s.bar}>
         <View style={s.row} onLayout={(e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width)}>
           {slot > 0 ? (
             <Animated.View style={[s.lens, { width: slot, transform: [{ translateX: x }, { scaleX: stretch.interpolate({ inputRange: [0, 1], outputRange: [1, 1.14] }) }, { scaleY: stretch.interpolate({ inputRange: [0, 1], outputRange: [1, 0.94] }) }] }]}>
-              <Glass radius={28} tone="strong" intensity={30} style={{ flex: 1 }} shadow={false} />
+              <Glass radius={28} tone="solid" style={{ flex: 1 }} shadow={false} />
             </Animated.View>
           ) : null}
           {tabs.map((route) => (
@@ -66,8 +66,8 @@ export function BottomNavigation({ state, navigation }: BottomTabBarProps) {
         </View>
       </Glass>
       <PressableScale onPress={() => navigation.getParent()?.navigate('QRScanner')} scaleTo={0.9} accessibilityRole="button" accessibilityLabel="Scan QR">
-        <Glass radius={34} tone="tint" intensity={55} style={s.scan} interactive>
-          <Icon name="qr-code-outline" size={28} color={colors.link} />
+        <Glass radius={34} tone="solid" style={s.scan}>
+          <Icon name="qr-code-outline" size={28} color={colors.ink} />
         </Glass>
       </PressableScale>
     </View>

@@ -31,13 +31,14 @@ router.post('/verify-otp', otpVerifyLimiter, wrap(async (req, res) => {
   const otp = req.body?.otp;
   if (typeof otp !== 'string' || !/^\d{6}$/.test(otp)) throw new ApiError(400, 'Incorrect OTP');
   const user = await verifyOtp(parsed, otp);
-  res.json({ success: true, message: 'OTP verified successfully', token: signToken(user) });
+  // profileComplete=false tells the app to show "Create your account" (new user, or one who never set a name).
+  res.json({ success: true, message: 'OTP verified successfully', token: signToken(user), profileComplete: !!user.name });
 }));
 
 // Session check for the app on launch (and a template for future authenticated routes)
 router.get('/me', requireAuth, (req, res) => {
-  const { id, mobile_number, country_code, is_verified } = req.user;
-  res.json({ success: true, user: { id, mobile: country_code + mobile_number, isVerified: is_verified } });
+  const { id, mobile_number, country_code, is_verified, name } = req.user;
+  res.json({ success: true, user: { id, mobile: country_code + mobile_number, isVerified: is_verified, name: name ?? null, profileComplete: !!name } });
 });
 
 export default router;

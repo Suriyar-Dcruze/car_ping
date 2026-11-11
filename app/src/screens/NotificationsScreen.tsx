@@ -19,8 +19,8 @@ function Row({ n, index }: { n: NotificationItem; index: number }) {
   const when = new Date(n.at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   return (
     <Reveal index={index}><Glass radius={22} tone={alert ? 'danger' : 'default'} style={s.row}>
-      <View style={[s.icon, alert && { backgroundColor: 'rgba(254,202,202,0.8)' }]}>
-        <Icon name={alert ? 'warning-outline' : 'notifications-outline'} size={22} color={alert ? '#DC2626' : colors.link} />
+      <View style={[s.icon, alert && { backgroundColor: colors.errorBg }]}>
+        <Icon name={alert ? 'warning-outline' : 'notifications-outline'} size={22} color={alert ? colors.error : colors.link} />
       </View>
       <View style={{ flex: 1 }}>
         <Text style={s.title}>{n.title}</Text>
@@ -55,7 +55,7 @@ export function NotificationsScreen() {
 
 const s = StyleSheet.create({
   row: { flexDirection: 'row', gap: 12, padding: 14 },
-  icon: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(224,242,254,0.9)', alignItems: 'center', justifyContent: 'center' },
+  icon: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.tile, alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 16, fontWeight: '700', color: colors.text },
   body: { fontSize: 14, color: colors.text, marginTop: 2 },
   when: { fontSize: 12, color: colors.muted, marginTop: 4 },

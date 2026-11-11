@@ -7,7 +7,13 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.carping.app",
+      "infoPlist": {
+        "UIBackgroundModes": [
+          "audio"
+        ]
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -16,7 +22,8 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.carping.app"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -34,6 +41,15 @@
         {
           "photosPermission": "Carping needs access to your photos so you can choose a profile picture.",
           "cameraPermission": "Carping uses the camera so you can take a profile picture."
+        }
+      ],
+      "expo-font",
+      "expo-status-bar",
+      [
+        "@config-plugins/react-native-webrtc",
+        {
+          "cameraPermission": "Carping uses the camera to scan vehicle QR codes.",
+          "microphonePermission": "Carping uses the microphone for private calls with vehicle owners."
         }
       ]
     ]

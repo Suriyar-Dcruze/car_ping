@@ -22,7 +22,7 @@ const searchLimiter = rateLimit({
   handler: (_req, res) => res.status(429).json({ success: false, message: 'Too many searches. Please try again shortly' }),
 });
 
-const mask = (name) =>
+export const maskName = (name) =>
   name ? name.split(/\s+/).map((p) => p[0] + '*'.repeat(Math.min(p.length - 1, 4))).join(' ') : null;
 
 const toDto = (v) => ({
@@ -37,7 +37,7 @@ const toDto = (v) => ({
  * Privacy policy lives here: results never include the owner's mobile number.
  * Tighten/loosen what a searcher sees by editing `publicView` only.
  */
-export const publicView = (v) => ({ ...toDto(v), ownerName: mask(v.owner_name) });
+export const publicView = (v) => ({ ...toDto(v), ownerName: maskName(v.owner_name) });
 
 router.get('/search', searchLimiter, wrap(async (req, res) => {
   const n = normalizeVehicleNumber(req.query.vehicleNumber);

@@ -10,8 +10,8 @@ import { Glass } from '../components/Glass';
 import { PressableScale, Reveal } from '../components/motion';
 import { Skeleton } from '../components/LoadingState';
 import { ErrorState } from '../components/ErrorState';
-import { LinearGradient } from 'expo-linear-gradient';
-import { colors, gradient, spacing } from '../theme';
+import { IconButton } from '../components/IconButton';
+import { colors, fonts, spacing } from '../theme';
 import { getProfile } from '../api/home';
 import { useAsync } from '../hooks/useAsync';
 import { useAuth } from '../auth/AuthContext';
@@ -24,7 +24,7 @@ function MenuRow({ icon, label, onPress, index, danger }: { icon: IconName; labe
     <Reveal index={index + 2}>
       <PressableScale onPress={onPress} scaleTo={0.98} accessibilityRole="button" accessibilityLabel={label}>
         <Glass radius={22} style={s.row}>
-          <View style={[s.rowIcon, danger && { backgroundColor: 'rgba(254,202,202,0.8)' }]}><Icon name={icon} size={22} color={danger ? colors.error : colors.link} /></View>
+          <View style={[s.rowIcon, danger && { backgroundColor: colors.errorBg }]}><Icon name={icon} size={22} color={danger ? colors.error : colors.link} /></View>
           <Text style={[s.rowLabel, danger && { color: colors.error }]}>{label}</Text>
           <Icon name="chevron-forward" size={20} color={danger ? colors.error : colors.inactive} />
         </Glass>
@@ -61,11 +61,8 @@ export function MyProfileScreen() {
     <Backdrop />
     <SafeAreaView style={{ flex: 1 }} edges={['top', 'left', 'right']}>
       <View style={s.header}>
-        <PressableScale onPress={() => nav.goBack()} accessibilityRole="button" accessibilityLabel="Go back" hitSlop={8}>
-          <Glass radius={22} style={s.back}><Icon name="chevron-back" size={24} color={colors.text} /></Glass>
-        </PressableScale>
+        <IconButton icon="chevron-back" label="Go back" onPress={() => nav.goBack()} />
         <Text style={s.title} accessibilityRole="header">My Profile</Text>
-        <View style={s.back} />
       </View>
 
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
@@ -99,11 +96,6 @@ export function MyProfileScreen() {
         </View>
       </ScrollView>
 
-      <PressableScale style={s.fab} onPress={() => nav.navigate('Help')} accessibilityRole="button" accessibilityLabel="Chat with support">
-        <LinearGradient colors={gradient.primary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.fabFill}>
-          <Icon name="chatbubbles-outline" size={28} color={colors.text} />
-        </LinearGradient>
-      </PressableScale>
 
     </SafeAreaView>
     </View>
@@ -112,17 +104,14 @@ export function MyProfileScreen() {
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.md, height: 60 },
-  back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  title: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '700', color: colors.text },
+  header: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, alignItems: 'flex-start' },
+  title: { marginTop: spacing.md, fontFamily: fonts.display, fontSize: 28, lineHeight: 36, color: colors.text, letterSpacing: -0.8 },
   content: { paddingHorizontal: spacing.lg, paddingBottom: 130, width: '100%', maxWidth: 560, alignSelf: 'center' },
   me: { flexDirection: 'row', alignItems: 'center', marginTop: spacing.md, padding: 18 },
-  hi: { flex: 1, marginLeft: spacing.md, fontSize: 24, fontWeight: '800', color: colors.text },
-  edit: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.8)', alignItems: 'center', justifyContent: 'center' },
-  section: { fontSize: 22, fontWeight: '800', color: colors.text, marginTop: spacing.lg, marginBottom: 12, marginLeft: 4 },
+  hi: { flex: 1, marginLeft: spacing.md, fontSize: 24, fontWeight: '600', color: colors.text, letterSpacing: -0.3 },
+  edit: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.tile, alignItems: 'center', justifyContent: 'center' },
+  section: { fontSize: 22, fontWeight: '600', color: colors.text, marginTop: spacing.lg, marginBottom: 12, marginLeft: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 64, paddingHorizontal: 16 },
-  rowIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(224,242,254,0.9)', alignItems: 'center', justifyContent: 'center' },
-  rowLabel: { flex: 1, fontSize: 17, fontWeight: '500', color: colors.text },
-  fab: { position: 'absolute', right: 20, bottom: 32, width: 64, height: 64, borderRadius: 32, shadowColor: '#0284C7', shadowOpacity: 0.45, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 8 },
-  fabFill: { flex: 1, borderRadius: 32, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'rgba(255,255,255,0.85)' },
+  rowIcon: { width: 42, height: 42, borderRadius: 14, backgroundColor: colors.tile, alignItems: 'center', justifyContent: 'center' },
+  rowLabel: { flex: 1, fontSize: 16.5, fontWeight: '500', color: colors.text },
 });

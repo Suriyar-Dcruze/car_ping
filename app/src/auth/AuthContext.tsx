@@ -8,7 +8,10 @@ type Status = 'loading' | 'signedOut' | 'signedIn';
 type Ctx = {
   status: Status;
   pending: PendingOtp | null;
-  signIn: (token: string) => Promise<void>;
+  /** Signed in but no name yet (a brand-new account): the app shows "Create your account" before Home. */
+  needsProfile: boolean;
+  signIn: (token: string, opts?: { needsProfile?: boolean }) => Promise<void>;
+  completeProfile: () => void;
   signOut: () => Promise<void>;
 };
 
@@ -22,17 +25,22 @@ export const useAuth = () => {
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<Status>('loading');
   const [pending, setPending] = useState<PendingOtp | null>(null);
+  const [needsProfile, setNeedsProfile] = useState(false);
 
   const signOut = useCallback(async () => {
     await tokenStorage.clear();
+    setNeedsProfile(false);
     setStatus('signedOut');
   }, []);
 
-  const signIn = useCallback(async (token: string) => {
+  const signIn = useCallback(async (token: string, opts?: { needsProfile?: boolean }) => {
     await tokenStorage.set(token);
     await pendingOtpStorage.clear();
+    setNeedsProfile(!!opts?.needsProfile);
     setStatus('signedIn');
   }, []);
+
+  const completeProfile = useCallback(() => setNeedsProfile(false), []);
 
   useEffect(() => {
     setUnauthorizedHandler(() => { void signOut(); });
@@ -47,7 +55,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const token = await tokenStorage.get();
       if (token) {
         try {
-          await getMe();
+          const { user } = await getMe();
+          setNeedsProfile(user.profileComplete === false); // left the app before finishing sign-up
           next = 'signedIn';
         } catch (e) {
           // Keep the session through network failures; drop it only if the server rejects it.
@@ -67,6 +76,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     else disconnectRealtime();
   }, [status]);
 
-  const value = useMemo(() => ({ status, pending, signIn, signOut }), [status, pending, signIn, signOut]);
+  const value = useMemo(
+    () => ({ status, pending, needsProfile, signIn, completeProfile, signOut }),
+    [status, pending, needsProfile, signIn, completeProfile, signOut],
+  );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

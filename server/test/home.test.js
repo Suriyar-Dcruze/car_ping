@@ -1,4 +1,7 @@
 process.env.SMS_PROVIDER = 'memory';
+process.env.CALL_RING_SECONDS = '1';
+process.env.CALL_LIMIT_DEFAULT = '2';
+process.env.CALL_LIMIT_PER_MIN = '100000';
 process.env.IP_LIMIT_REQUEST = '100000';
 process.env.IP_LIMIT_VERIFY = '100000';
 process.env.SEARCH_LIMIT_PER_MIN = '5';
@@ -102,8 +105,8 @@ test('remove vehicle: owner only', async () => {
   assert.equal((await del('/api/vehicles/' + mine.id, tokenB)).status, 404);
 });
 
-test('call limit defaults to 0/0 and reflects data', async () => {
-  assert.deepEqual((await get('/api/calls/limit', tokenA)).body, { used: 0, limit: 0 });
+test('call limit shows the default allowance before the first call, then reflects data', async () => {
+  assert.deepEqual((await get('/api/calls/limit', tokenA)).body, { used: 0, limit: 2 });
   await pool.query('INSERT INTO call_limits (user_id, used, limit_total) VALUES (1, 2, 10)');
   assert.deepEqual((await get('/api/calls/limit', tokenA)).body, { used: 2, limit: 10 });
 });
@@ -262,4 +265,104 @@ test('socket.io: authenticated live notification delivery, per-user only', async
   await new Promise((r) => setTimeout(r, 100));
   assert.equal(bGot, false);
   a.close(); b.close();
+});
+
+const sock = (token) => connectSocket(base, { auth: { token }, transports: ['websocket'], reconnection: false });
+const connected = (...ss) => Promise.all(ss.map((x) => new Promise((r) => x.on('connect', r))));
+const next = (x, ev) => new Promise((r) => x.once(ev, r));
+const callsOf = async (token) => (await get('/api/calls', token)).body.calls;
+
+test('webrtc call: rings owner, relays the handshake, logs answered for both, uses one call, no numbers shared', async () => {
+  const owner = sock(tokenA), caller = sock(tokenB);
+  await connected(owner, caller);
+  const incoming = next(owner, 'call:incoming');
+  const r = await post('/api/calls/connect', { vehicleId: '1' }, tokenB);
+  assert.equal(r.status, 200);
+  assert.deepEqual([r.body.used, r.body.limit, r.body.registration], [1, 2, 'TN01AB1234']);
+  assert.ok(r.body.iceServers.length >= 1);
+  assert.ok(!JSON.stringify(r.body).match(/9876543210|9123456780/), 'no phone numbers in the call');
+  const inc = await incoming;
+  assert.equal(inc.callId, r.body.callId);
+  assert.equal(inc.callerLabel, 'A Carping user'); // caller has no name yet
+  assert.ok(!JSON.stringify(inc).match(/9876543210|9123456780/));
+
+  const accepted = next(caller, 'call:accepted');
+  owner.emit('call:accept', { callId: inc.callId });
+  assert.equal((await accepted).callId, inc.callId);
+
+  const gotOffer = next(owner, 'call:signal');
+  caller.emit('call:signal', { callId: inc.callId, data: { type: 'offer', sdp: 'v=0' } });
+  assert.deepEqual((await gotOffer).data, { type: 'offer', sdp: 'v=0' });
+  const gotAnswer = next(caller, 'call:signal');
+  owner.emit('call:signal', { callId: inc.callId, data: { type: 'answer', sdp: 'v=0' } });
+  assert.equal((await gotAnswer).data.type, 'answer');
+
+  const ended = next(owner, 'call:ended');
+  caller.emit('call:hangup', { callId: inc.callId });
+  assert.equal((await ended).reason, 'hangup');
+  const out = await callsOf(tokenB);
+  assert.deepEqual([out[0].direction, out[0].status, out[0].caller], ['outgoing', 'answered', 'J*** D**']);
+  const ownerLog = await callsOf(tokenA);
+  assert.deepEqual([ownerLog[0].direction, ownerLog[0].status, ownerLog[0].vehicle], ['incoming', 'answered', 'TN01AB1234']);
+  assert.deepEqual((await get('/api/calls/limit', tokenB)).body, { used: 1, limit: 2 });
+  owner.close(); caller.close();
+});
+
+test('webrtc call: no answer times out as missed, call given back, owner alerted; decline too', async () => {
+  const owner = sock(tokenA), caller = sock(tokenB);
+  await connected(owner, caller);
+  const r = await post('/api/calls/connect', { vehicleId: '1' }, tokenB);
+  assert.equal(r.status, 200);
+  assert.equal((await post('/api/calls/connect', { vehicleId: '1' }, tokenB)).status, 409); // already on a call
+  const ended = await next(caller, 'call:ended');
+  assert.equal(ended.reason, 'no-answer');
+  assert.equal((await callsOf(tokenB))[0].status, 'missed');
+  assert.deepEqual((await get('/api/calls/limit', tokenB)).body, { used: 0, limit: 2 });
+  const { rows } = await pool.query("SELECT title FROM notifications WHERE user_id = 1 AND kind = 'alert'");
+  assert.equal(rows[0].title, 'Missed call about TN01AB1234');
+
+  const inc = next(owner, 'call:incoming');
+  await post('/api/calls/connect', { vehicleId: '1' }, tokenB);
+  const declined = next(caller, 'call:ended');
+  owner.emit('call:decline', { callId: (await inc).callId });
+  assert.equal((await declined).reason, 'declined');
+  owner.close(); caller.close();
+});
+
+test('webrtc call: owner offline is missed without using a call; own vehicle, bad ids and limit enforced', async () => {
+  const r = await post('/api/calls/connect', { vehicleId: '1' }, tokenB);
+  assert.equal(r.status, 409);
+  assert.match(r.body.message, /isn't available/);
+  assert.equal((await callsOf(tokenA))[0].status, 'missed');
+  assert.deepEqual((await get('/api/calls/limit', tokenB)).body, { used: 0, limit: 2 });
+
+  assert.equal((await post('/api/calls/connect', { vehicleId: '1' }, tokenA)).status, 400); // own vehicle
+  assert.equal((await post('/api/calls/connect', { vehicleId: 'abc' }, tokenB)).status, 400);
+  assert.equal((await post('/api/calls/connect', { vehicleId: '999' }, tokenB)).status, 404);
+  await pool.query('UPDATE call_limits SET used = limit_total WHERE user_id = 2');
+  assert.equal((await post('/api/calls/connect', { vehicleId: '1' }, tokenB)).status, 403);
+  const anon = await fetch(base + '/api/calls/connect', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"vehicleId":"1"}' });
+  assert.equal(anon.status, 401);
+});
+
+test('webrtc call: strangers cannot accept, signal into or hang up someone else\'s call', async () => {
+  await pool.query("INSERT INTO users (mobile_number, country_code, name) VALUES ('9000000001','+91','Eve')");
+  const { rows } = await pool.query('SELECT * FROM users WHERE id = 3');
+  const eve = sock(signToken(rows[0])), owner = sock(tokenA), caller = sock(tokenB);
+  await connected(eve, owner, caller);
+  const inc = next(owner, 'call:incoming');
+  await post('/api/calls/connect', { vehicleId: '1' }, tokenB);
+  const { callId } = await inc;
+  let leaked = false;
+  caller.on('call:accepted', () => { leaked = true; });
+  owner.on('call:signal', () => { leaked = true; });
+  eve.emit('call:accept', { callId });
+  eve.emit('call:signal', { callId, data: { type: 'offer', sdp: 'x' } });
+  eve.emit('call:hangup', { callId });
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(leaked, false);
+  const ended = next(caller, 'call:ended');
+  owner.emit('call:decline', { callId });
+  assert.equal((await ended).reason, 'declined'); // the call was still alive until the real owner declined
+  eve.close(); owner.close(); caller.close();
 });

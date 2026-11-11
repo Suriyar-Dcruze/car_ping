@@ -43,11 +43,35 @@ test('invalid mobile numbers are rejected', async () => {
   }
 });
 
-test('unregistered number gets not-registered error and no OTP', async () => {
-  const r = await post('/api/auth/request-otp', { mobile: '+919123456780' });
-  assert.equal(r.status, 404);
-  assert.equal(r.body.message, 'This mobile number is not registered with Carping');
-  assert.equal(testOutbox.size, 0);
+test('new number signs up: OTP sent, account created, verify flags profile as incomplete', async () => {
+  const NEW = '+919123456780';
+  const r = await post('/api/auth/request-otp', { mobile: NEW });
+  assert.equal(r.status, 200);
+  assert.match(testOutbox.get(NEW), /^\d{6}$/);
+  const { rows } = await pool.query("SELECT * FROM users WHERE mobile_number = '9123456780'");
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].is_verified, false);
+  const v = await post('/api/auth/verify-otp', { mobile: NEW, otp: testOutbox.get(NEW) });
+  assert.equal(v.status, 200);
+  assert.equal(v.body.profileComplete, false);
+  const me = await fetch(base + '/api/auth/me', { headers: { authorization: `Bearer ${v.body.token}` } }).then((x) => x.json());
+  assert.equal(me.user.profileComplete, false);
+  assert.equal(me.user.isVerified, true);
+});
+
+test('requesting again for a new number does not create a duplicate account', async () => {
+  await post('/api/auth/request-otp', { mobile: '+919123456780' });
+  await ageOtps(60);
+  await post('/api/auth/request-otp', { mobile: '+919123456780' });
+  const { rows } = await pool.query("SELECT count(*)::int c FROM users WHERE mobile_number = '9123456780'");
+  assert.equal(rows[0].c, 1);
+});
+
+test('existing user with a name is profile-complete', async () => {
+  await pool.query("UPDATE users SET name = 'Asha'");
+  await post('/api/auth/request-otp', { mobile: MOBILE });
+  const v = await post('/api/auth/verify-otp', { mobile: MOBILE, otp: testOutbox.get(MOBILE) });
+  assert.equal(v.body.profileComplete, true);
 });
 
 test('request OTP: success, no OTP leaked, hash stored', async () => {
@@ -158,10 +182,13 @@ test('concurrent verify with the right OTP succeeds once', async () => {
   assert.equal(rs.filter((r) => r.status === 200).length, 1);
 });
 
-test('inactive user is treated as unregistered', async () => {
+test('deactivated account is refused and not re-opened', async () => {
   await pool.query('UPDATE users SET is_active = FALSE');
   const r = await post('/api/auth/request-otp', { mobile: MOBILE });
-  assert.equal(r.status, 404);
+  assert.equal(r.status, 403);
+  assert.equal(testOutbox.size, 0);
+  const { rows } = await pool.query('SELECT is_active FROM users');
+  assert.equal(rows[0].is_active, false);
 });
 
 test('malformed JSON and non-6-digit OTP', async () => {

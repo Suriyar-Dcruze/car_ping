@@ -1,35 +1,33 @@
 import React from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Icon, IconName } from './Icon';
-import { Glass } from './Glass';
-import { colors, shadow } from '../theme';
+import { colors } from '../theme';
 import type { Banner } from '../api/home';
 
-/** Banner colours come from the API; they're laid over a soft white-to-clear gradient so every banner reads as glossy glass. */
+/** Compact white ad card: title and tagline on the left, artwork on a banner-coloured disc on the right. */
 export function PromoBanner({ banner, width }: { banner: Banner; width: number }) {
   return (
-    <View style={[s.card, { width, backgroundColor: banner.bgColor }]} accessible accessibilityLabel={banner.title.replace('\n', ' ')}>
-      <LinearGradient colors={['rgba(255,255,255,0.55)', 'rgba(255,255,255,0.05)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-      <View style={s.edge} pointerEvents="none" />
-      <View style={{ flex: 1 }}>
-        <Text style={s.title}>{banner.title}</Text>
-        {banner.subtitle ? <Text style={s.sub} numberOfLines={2}>{banner.subtitle}</Text> : null}
+    <View style={[s.card, { width }]} accessible accessibilityLabel={banner.title.replace('\n', ' ')}>
+      <View style={s.text}>
+        <Text style={s.title} numberOfLines={2}>{banner.title}</Text>
+        {banner.subtitle ? <Text style={s.sub} numberOfLines={1}>{banner.subtitle}</Text> : null}
       </View>
-      {banner.imageUrl ? (
-        <Image source={{ uri: banner.imageUrl }} style={s.img} resizeMode="contain" />
-      ) : (
-        // Placeholder illustration until real artwork is supplied via imageUrl
-        <Glass radius={44} style={s.art}><Icon name={banner.icon as IconName} size={42} color={colors.text} /></Glass>
-      )}
+      <View style={[s.disc, { backgroundColor: banner.bgColor }]}>
+        {banner.imageUrl ? (
+          <Image source={{ uri: banner.imageUrl }} style={s.img} resizeMode="contain" />
+        ) : (
+          // Placeholder illustration until real artwork is supplied via imageUrl
+          <Icon name={banner.icon as IconName} size={30} color={colors.ink} />
+        )}
+      </View>
     </View>
   );
 }
 const s = StyleSheet.create({
-  card: { height: 150, borderRadius: 28, padding: 20, flexDirection: 'row', alignItems: 'center', gap: 12, overflow: 'hidden', ...shadow },
-  edge: { ...StyleSheet.absoluteFill, borderRadius: 28, borderWidth: 1, borderColor: 'rgba(255,255,255,0.85)' },
-  title: { fontSize: 22, lineHeight: 28, fontWeight: '800', color: colors.text },
-  sub: { marginTop: 6, fontSize: 13, color: colors.muted },
-  art: { width: 88, height: 88, alignItems: 'center', justifyContent: 'center' },
-  img: { width: 96, height: 96 },
+  card: { height: 92, borderRadius: 28, paddingLeft: 20, paddingRight: 16, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  text: { flex: 1 },
+  title: { fontSize: 16, lineHeight: 21, fontWeight: '600', color: colors.text, letterSpacing: -0.2 },
+  sub: { marginTop: 2, fontSize: 13, color: colors.muted },
+  disc: { width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  img: { width: 50, height: 50 },
 });

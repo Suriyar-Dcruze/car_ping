@@ -81,7 +81,7 @@ export function ActivateQRScreen() {
         <Text style={s.scanText}>Scan QR instead</Text>
       </PressableScale>
 
-      <Text style={s.label}>Vehicle<Text style={{ color: '#EF4444' }}>*</Text></Text>
+      <Text style={s.label}>Vehicle<Text style={{ color: colors.error }}>*</Text></Text>
       {vehicles.loading ? <Skeleton height={64} radius={16} /> : vehicles.error ? <ErrorState error={vehicles.error} onRetry={vehicles.retry} /> :
         vehicles.data && vehicles.data.length === 0 ? (
           <View style={s.none}>
@@ -100,7 +100,7 @@ export function ActivateQRScreen() {
                       <Text style={s.reg}>{v.registrationNumber}</Text>
                       <Text style={s.sub}>{[v.make, v.model].filter(Boolean).join(' ') || 'Vehicle'}</Text>
                     </View>
-                    <Icon name={on ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={on ? colors.primaryDeep : colors.inactive} />
+                    <Icon name={on ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={on ? colors.accent : colors.inactive} />
                   </Glass>
                 </PressableScale>
               );
@@ -122,7 +122,7 @@ const s = StyleSheet.create({
   scanText: { color: colors.link, fontWeight: '600', fontSize: font.body },
   label: { fontSize: 15, fontWeight: '600', color: colors.text, marginBottom: 10, marginLeft: 6 },
   veh: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14 },
-  vehOn: { shadowColor: '#0EA5E9', shadowOpacity: 0.4, shadowRadius: 14, shadowOffset: { width: 0, height: 0 } },
+  vehOn: { borderColor: colors.accent, borderWidth: 1 },
   reg: { fontSize: 16, fontWeight: '700', color: colors.text, letterSpacing: 0.5 },
   sub: { fontSize: font.small, color: colors.muted },
   none: { gap: 12 },

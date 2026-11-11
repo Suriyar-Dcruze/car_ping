@@ -2,16 +2,17 @@ import React, { useState } from 'react';
 import {
   FlatList, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { StatusBar } from 'expo-status-bar';
+import { Ambient } from '../components/Ambient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Button } from '../components/Button';
 import { Banner } from '../components/Banner';
-import { Backdrop } from '../components/Backdrop';
-import { Glass } from '../components/Glass';
+import { PulseLogo, ScanStory, SpringUp, StepHeadline } from '../components/WelcomeMotion';
+import { BrandName } from '../components/Logo';
 import { GlassSheet } from '../components/GlassSheet';
 import { PressableScale, Reveal } from '../components/motion';
-import { colors, font, gradient, spacing } from '../theme';
+import { colors, font, fonts, spacing } from '../theme';
 import { COUNTRIES, Country, isValidNational, sanitizeNational, toE164 } from '../utils/phone';
 import { requestOtp } from '../api/auth';
 import { ApiError } from '../api/client';
@@ -25,6 +26,7 @@ export function LoginScreen({ navigation }: NativeStackScreenProps<AuthStackPara
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [picker, setPicker] = useState(false);
+  const [act, setAct] = useState<0 | 1 | 2 | null>(null); // which headline line the welcome story is acting out
 
   const valid = isValidNational(national, country);
   const showInvalid = touched && !valid && national.length > 0;
@@ -54,58 +56,63 @@ export function LoginScreen({ navigation }: NativeStackScreenProps<AuthStackPara
 
   return (
     <View style={s.root}>
-    <Backdrop />
+    <StatusBar style="light" />
+    <Ambient />
     <SafeAreaView style={{ flex: 1 }}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-          <Reveal index={0}>
-            <LinearGradient colors={gradient.primary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.logo}><Text style={s.logoText}>C</Text></LinearGradient>
-            <Text style={s.brand}>Carping</Text>
-          </Reveal>
-          <Reveal index={1}>
-            <Text style={s.title} accessibilityRole="header">Welcome to Carping</Text>
-            <Text style={s.sub}>Enter your registered mobile number to continue.</Text>
+        <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} bounces={false}>
+          <Reveal index={0} style={s.brandRow}>
+            <PulseLogo size={40} />
+            <BrandName size={22} />
           </Reveal>
 
-          <Reveal index={2}><Glass radius={28} tone="strong" style={s.card}>
-          <Glass radius={20} style={[s.field, (showInvalid || error) && s.fieldErr]}>
-            <PressableScale
-              style={s.cc}
-              onPress={() => setPicker(true)}
-              accessibilityRole="button"
-              accessibilityLabel={`Country code ${country.code}, ${country.name}. Tap to change`}
-            >
-              <Text style={s.ccText}>{country.flag} {country.code}</Text>
-              <Text style={s.caret}>▾</Text>
-            </PressableScale>
-            <View style={s.divider} />
-            <TextInput
-              style={s.input}
-              value={national}
-              onChangeText={(t) => { setNational(sanitizeNational(t, country)); setError(null); }}
-              onBlur={() => setTouched(true)}
-              placeholder="Enter your mobile number"
-              placeholderTextColor={colors.muted}
-              keyboardType="number-pad"
-              inputMode="numeric"
-              maxLength={country.digits + 6}
-              textContentType="telephoneNumber"
-              autoComplete="tel"
-              editable={!loading}
-              accessibilityLabel="Mobile number"
-              onSubmitEditing={submit}
-            />
-          </Glass>
-          {showInvalid && !error ? (
-            <Text style={s.hint}>Enter a valid {country.digits}-digit mobile number.</Text>
-          ) : null}
-
-          {error ? <View style={{ marginTop: spacing.md }}><Banner kind="error" text={error} /></View> : null}
-
-          <View style={{ marginTop: spacing.lg }}>
-            <Button title="Get OTP" onPress={submit} loading={loading} disabled={!valid} />
+          <View style={s.hero}>
+            <ScanStory onAct={setAct} />
+            <StepHeadline lines={['Scan.', 'Connect.', 'Move on.']} active={act} style={s.title} delay={450} />
+            <Reveal index={6}>
+              <Text style={s.sub}>Reach the owner of any vehicle in seconds, without sharing phone numbers. Enter your mobile number to get started.</Text>
+            </Reveal>
           </View>
-          </Glass></Reveal>
+
+          <SpringUp delay={900}>
+            <View style={[s.field, (showInvalid || error) && s.fieldErr]}>
+              <PressableScale
+                style={s.cc}
+                onPress={() => setPicker(true)}
+                accessibilityRole="button"
+                accessibilityLabel={`Country code ${country.code}, ${country.name}. Tap to change`}
+              >
+                <Text style={s.ccText}>{country.flag} {country.code}</Text>
+                <Text style={s.caret}>▾</Text>
+              </PressableScale>
+              <View style={s.divider} />
+              <TextInput
+                style={s.input}
+                value={national}
+                onChangeText={(t) => { setNational(sanitizeNational(t, country)); setError(null); }}
+                onBlur={() => setTouched(true)}
+                placeholder="Enter your mobile number"
+                placeholderTextColor="rgba(13,14,17,0.42)"
+                keyboardType="number-pad"
+                inputMode="numeric"
+                maxLength={country.digits + 6}
+                textContentType="telephoneNumber"
+                autoComplete="tel"
+                editable={!loading}
+                accessibilityLabel="Mobile number"
+                onSubmitEditing={submit}
+              />
+            </View>
+            {showInvalid && !error ? (
+              <Text style={s.hint}>Enter a valid {country.digits}-digit mobile number.</Text>
+            ) : null}
+
+            {error ? <View style={{ marginTop: spacing.md }}><Banner kind="error" text={error} /></View> : null}
+
+            <View style={{ marginTop: spacing.md }}>
+              <Button variant="light" title="Get OTP" onPress={submit} loading={loading} disabled={!valid} />
+            </View>
+          </SpringUp>
         </ScrollView>
       </KeyboardAvoidingView>
 
@@ -133,29 +140,27 @@ export function LoginScreen({ navigation }: NativeStackScreenProps<AuthStackPara
 }
 
 function friendly(e: ApiError) {
-  if (e.status === 404) return 'This mobile number is not registered with Carping.';
   if (e.status === 400) return 'Invalid mobile number. Please enter a valid 10-digit mobile number.';
   return e.message;
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: spacing.lg, paddingTop: spacing.xl, width: '100%', maxWidth: 480, alignSelf: 'center' },
-  card: { padding: 18 },
-  logo: { width: 60, height: 60, borderRadius: 20, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'rgba(255,255,255,0.85)', shadowColor: '#0284C7', shadowOpacity: 0.4, shadowRadius: 14, shadowOffset: { width: 0, height: 8 } },
-  logoText: { color: colors.onPrimary, fontSize: 30, fontWeight: '800' },
-  brand: { marginTop: spacing.sm, fontSize: font.body, fontWeight: '700', color: colors.link, letterSpacing: 0.5 },
-  title: { marginTop: spacing.xl, fontSize: 34, fontWeight: '800', color: colors.text, letterSpacing: 0.3 },
-  sub: { marginTop: spacing.sm, fontSize: font.body, color: colors.muted, marginBottom: spacing.lg },
-  field: { flexDirection: 'row', alignItems: 'center', height: 56 },
-  fieldErr: { shadowColor: colors.error, shadowOpacity: 0.45, shadowRadius: 12, shadowOffset: { width: 0, height: 0 } },
-  cc: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.md, height: '100%' },
-  ccText: { fontSize: font.body, color: colors.text, fontWeight: '600' },
-  caret: { marginLeft: 4, color: colors.muted },
-  divider: { width: 1, height: 28, backgroundColor: colors.border },
-  input: { flex: 1, paddingHorizontal: spacing.md, fontSize: font.body, color: colors.text, height: '100%' },
-  hint: { marginTop: spacing.sm, color: colors.error, fontSize: font.small },
-  sheetTitle: { fontSize: 20, fontWeight: '800', color: colors.text, marginBottom: spacing.sm, paddingHorizontal: 8 },
+  root: { flex: 1, backgroundColor: colors.dark, overflow: 'hidden' },
+  content: { flexGrow: 1, padding: spacing.lg, paddingTop: spacing.md, width: '100%', maxWidth: 480, alignSelf: 'center' },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  hero: { flex: 1, justifyContent: 'flex-end', paddingTop: spacing.lg, paddingBottom: spacing.lg },
+  // Scan. / Connect. / Move on. — the line being acted out above stays lit.
+  title: { fontFamily: fonts.display, fontSize: 44, lineHeight: 52, color: '#FFFFFF', letterSpacing: -1.2 },
+  sub: { marginTop: spacing.md, fontSize: font.body + 1, lineHeight: 24, color: colors.onDark },
+  field: { flexDirection: 'row', alignItems: 'center', height: 58, borderRadius: 29, backgroundColor: '#FFFFFF' },
+  fieldErr: { borderWidth: 1.5, borderColor: colors.error },
+  cc: { flexDirection: 'row', alignItems: 'center', paddingLeft: 22, paddingRight: spacing.md, height: '100%' },
+  ccText: { fontSize: font.body, color: colors.ink, fontWeight: '500' },
+  caret: { marginLeft: 4, color: 'rgba(13,14,17,0.45)' },
+  divider: { width: 1, height: 26, backgroundColor: 'rgba(13,14,17,0.12)' },
+  input: { flex: 1, paddingHorizontal: spacing.md, fontSize: font.body + 1, color: colors.ink, height: '100%' },
+  hint: { marginTop: spacing.sm, marginLeft: spacing.md, color: '#FF8A8A', fontSize: font.small },
+  sheetTitle: { fontSize: 20, fontWeight: '600', color: colors.text, marginBottom: spacing.sm, paddingHorizontal: 8 },
   row: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 14, paddingHorizontal: 8 },
   rowText: { fontSize: font.body, color: colors.text },
   rowCode: { fontSize: font.body, color: colors.muted },

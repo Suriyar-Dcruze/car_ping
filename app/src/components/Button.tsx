@@ -1,13 +1,12 @@
 import React from 'react';
 import { ActivityIndicator, StyleSheet, Text } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { PressableScale } from './motion';
-import { colors, font, gradient } from '../theme';
+import { colors, font } from '../theme';
 
-type Props = { title: string; onPress: () => void; disabled?: boolean; loading?: boolean };
+type Props = { title: string; onPress: () => void; disabled?: boolean; loading?: boolean; variant?: 'dark' | 'light' | 'soft' };
 
-/** Primary action: sky-blue gradient capsule with a glossy top edge. */
-export function Button({ title, onPress, disabled, loading }: Props) {
+/** Primary action: full-width white pill with an ink label. `soft` is a translucent glass pill with a white label. */
+export function Button({ title, onPress, disabled, loading, variant = 'dark' }: Props) {
   const off = disabled || loading;
   return (
     <PressableScale
@@ -18,19 +17,19 @@ export function Button({ title, onPress, disabled, loading }: Props) {
       disabled={!!off}
       haptic={!off}
       scaleTo={0.97}
-      style={[s.wrap, off && { opacity: loading ? 1 : 0.5 }]}
+      style={[s.btn, variant === 'light' && s.light, variant === 'soft' && s.soft, off && { opacity: loading ? 1 : 0.45 }]}
     >
-      <LinearGradient colors={gradient.primary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.btn}>
-        <LinearGradient colors={['rgba(255,255,255,0.45)', 'rgba(255,255,255,0)']} style={s.gloss} pointerEvents="none" />
-        {loading ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={s.text}>{title}</Text>}
-      </LinearGradient>
+      {loading ? <ActivityIndicator color={variant === 'soft' ? colors.text : colors.ink} /> : <Text style={[s.text, variant === 'soft' && { color: colors.text }]}>{title}</Text>}
     </PressableScale>
   );
 }
 
 const s = StyleSheet.create({
-  wrap: { borderRadius: 26, shadowColor: '#0284C7', shadowOpacity: 0.35, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 5 },
-  btn: { height: 54, borderRadius: 26, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.7)' },
-  gloss: { position: 'absolute', top: 0, left: 0, right: 0, height: 26 },
-  text: { color: colors.onPrimary, fontSize: font.body + 1, fontWeight: '700', letterSpacing: 0.3 },
+  btn: {
+    height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary,
+    shadowColor: '#000000', shadowOpacity: 0.3, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 5,
+  },
+  light: { backgroundColor: '#FFFFFF', shadowOpacity: 0 },
+  soft: { backgroundColor: 'rgba(255,255,255,0.1)', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, shadowOpacity: 0, elevation: 0 },
+  text: { color: colors.onPrimary, fontSize: font.body + 1, fontWeight: '600', letterSpacing: 0.2 },
 });

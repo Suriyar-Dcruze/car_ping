@@ -28,6 +28,6 @@ export function ErrorState({ error, message, onRetry, compact }: {
 const s = StyleSheet.create({
   box: { alignItems: 'center', gap: 8, padding: 20 },
   text: { color: colors.error, fontSize: font.small, textAlign: 'center' },
-  retry: { paddingHorizontal: 18, paddingVertical: 8, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.7)', borderWidth: 1, borderColor: 'rgba(220,38,38,0.35)' },
+  retry: { paddingHorizontal: 18, paddingVertical: 8, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(248,113,113,0.4)' },
   retryT: { color: colors.error, fontWeight: '700', fontSize: font.small },
 });

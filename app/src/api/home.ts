@@ -33,6 +33,9 @@ export const lookupEtag = (code: string) =>
 export type VehicleETags = { vehicle: Vehicle; etags: { code: string; status: string; assignedAt: string | null }[] };
 export const getETagsByVehicle = () => get<{ vehicles: VehicleETags[] }>('/api/etag/by-vehicle').then((r) => r.vehicles);
 export type CallLog = { id: string; caller: string | null; direction: 'incoming' | 'outgoing'; status: 'answered' | 'missed'; vehicle: string | null; at: string };
+/** Starts an in-app (WebRTC) call to a vehicle's owner: their app rings; no phone numbers are used or shared. */
+export type CallStart = { callId: string; ownerLabel: string; registration: string; iceServers: RTCIceServer[]; used: number; limit: number; ringSeconds: number };
+export const callOwner = (vehicleId: string) => api<CallStart>('/api/calls/connect', { body: { vehicleId }, auth: true });
 export const getCalls = (filter: 'all' | 'missed') => get<{ calls: CallLog[] }>(`/api/calls?filter=${filter}`).then((r) => r.calls);
 export type NotificationItem = { id: string; kind: 'alert' | 'notification'; title: string; body: string | null; at: string };
 export const getNotifications = (kind: 'alert' | 'notification') =>

@@ -4,15 +4,19 @@ import * as Haptics from 'expo-haptics';
 
 export const tap = () => { if (Platform.OS === 'ios') void Haptics.selectionAsync().catch(() => {}); };
 
-/** Pressable that springs down on touch (and ticks the haptic engine on iOS). */
-export function PressableScale({ style, children, scaleTo = 0.96, haptic = true, onPressIn, onPressOut, ...rest }: PressableProps & {
-  style?: StyleProp<ViewStyle>; scaleTo?: number; haptic?: boolean; children?: React.ReactNode;
+/**
+ * Pressable that springs down on touch (and ticks the haptic engine on iOS).
+ * `style` goes on the scaling inner view; `wrapStyle` on the outer touch target (use it for layout like `flex: 1` in a row).
+ */
+export function PressableScale({ style, wrapStyle, children, scaleTo = 0.96, haptic = true, onPressIn, onPressOut, ...rest }: PressableProps & {
+  style?: StyleProp<ViewStyle>; wrapStyle?: StyleProp<ViewStyle>; scaleTo?: number; haptic?: boolean; children?: React.ReactNode;
 }) {
   const v = useRef(new Animated.Value(1)).current;
   const to = (n: number) => Animated.spring(v, { toValue: n, speed: 40, bounciness: 6, useNativeDriver: true }).start();
   return (
     <Pressable
       {...rest}
+      style={wrapStyle}
       onPressIn={(e) => { to(scaleTo); if (haptic && !rest.disabled) tap(); onPressIn?.(e); }}
       onPressOut={(e) => { to(1); onPressOut?.(e); }}
     >

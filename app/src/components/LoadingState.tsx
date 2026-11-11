@@ -14,5 +14,5 @@ export function Skeleton({ width = '100%', height = 16, radius = 8, style }: {
     a.start();
     return () => a.stop();
   }, [o]);
-  return <Animated.View style={[{ width, height, borderRadius: radius, backgroundColor: 'rgba(255,255,255,0.7)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.9)', opacity: o }, style]} accessibilityLabel="Loading" />;
+  return <Animated.View style={[{ width, height, borderRadius: radius, backgroundColor: 'rgba(255,255,255,0.08)', opacity: o }, style]} accessibilityLabel="Loading" />;
 }

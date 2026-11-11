@@ -19,10 +19,26 @@ export async function findActiveUser(parsed) {
   return rows[0] || null;
 }
 
+/**
+ * Sign-up and sign-in share one flow: a number we have never seen gets an account created here (unverified,
+ * no name yet); it becomes a real account once the OTP is verified and the user completes their profile.
+ * Deactivated accounts are refused and never re-opened.
+ */
+async function findOrCreateUser(parsed) {
+  const { rows } = await pool.query(
+    `INSERT INTO users (mobile_number, country_code) VALUES ($1, $2)
+     ON CONFLICT (country_code, mobile_number) DO UPDATE SET updated_at = users.updated_at
+     RETURNING *`,
+    [parsed.national, parsed.countryCode],
+  );
+  const user = rows[0];
+  if (!user.is_active) throw new ApiError(403, 'This account has been deactivated. Please contact Carping support');
+  return user;
+}
+
 /** Issues a fresh OTP, invalidating any previous one. Enforces cooldown + hourly cap. */
 export async function issueOtp(parsed) {
-  const user = await findActiveUser(parsed);
-  if (!user) throw new ApiError(404, 'This mobile number is not registered with Carping');
+  const user = await findOrCreateUser(parsed);
 
   const client = await pool.connect();
   let row;

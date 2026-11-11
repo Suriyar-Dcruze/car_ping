@@ -7,8 +7,10 @@ import type { AppStackParams } from '../navigation';
 import { Button } from '../components/Button';
 import { Glass } from '../components/Glass';
 import { Backdrop } from '../components/Backdrop';
-import { PressableScale, Reveal } from '../components/motion';
+import { Reveal } from '../components/motion';
 import { Icon } from '../components/Icon';
+import { IconButton } from '../components/IconButton';
+import { StatusBar } from 'expo-status-bar';
 import { colors, spacing } from '../theme';
 import { lookupEtag } from '../api/home';
 import { ApiError } from '../api/client';
@@ -37,9 +39,7 @@ export function QRScannerScreen() {
   const locked = useRef(false);
 
   const close = (
-    <PressableScale onPress={() => nav.goBack()} accessibilityRole="button" accessibilityLabel="Close scanner" style={{ margin: 12, alignSelf: 'flex-start' }}>
-      <Glass radius={22} intensity={50} style={s.close}><Icon name="close" size={24} color={colors.text} /></Glass>
-    </PressableScale>
+    <View style={{ margin: 12, alignSelf: 'flex-start' }}><IconButton icon="close" label="Close scanner" onPress={() => nav.goBack()} /></View>
   );
 
   if (!perm) return <View style={s.dark} />;
@@ -69,6 +69,7 @@ export function QRScannerScreen() {
 
   return (
     <View style={s.dark}>
+      <StatusBar style="light" />
       <CameraView
         style={StyleSheet.absoluteFill}
         facing="back"
@@ -108,7 +109,7 @@ const s = StyleSheet.create({
   overlay: { position: 'absolute', top: 0, left: 0, right: 0 },
   close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   frameWrap: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center' },
-  frame: { width: 250, height: 250, borderRadius: 36, borderWidth: 3, borderColor: 'rgba(255,255,255,0.9)', shadowColor: '#38BDF8', shadowOpacity: 0.9, shadowRadius: 20, shadowOffset: { width: 0, height: 0 } },
+  frame: { width: 250, height: 250, borderRadius: 40, borderWidth: 3, borderColor: '#FFFFFF' },
   bottom: { position: 'absolute', bottom: 0, left: 0, right: 0, padding: spacing.lg },
   hintPill: { alignSelf: 'center', paddingHorizontal: 18, paddingVertical: 12 },
   hint: { color: colors.text, textAlign: 'center', fontSize: 15, fontWeight: '600' },

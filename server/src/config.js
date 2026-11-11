@@ -16,6 +16,11 @@ export const config = {
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '30d',
   otpPepper: required('OTP_PEPPER'),
   smsProvider: process.env.SMS_PROVIDER || 'console',
+  // In-app WebRTC calls: how long the owner's app rings, and an optional TURN relay for strict mobile networks
+  callRingSeconds: Number(process.env.CALL_RING_SECONDS || 30),
+  turn: { url: process.env.TURN_URL, username: process.env.TURN_USERNAME, credential: process.env.TURN_CREDENTIAL },
+  // Calls a user gets when they first call (each successful call uses one)
+  callLimitDefault: Number(process.env.CALL_LIMIT_DEFAULT || 10),
   twilio: {
     sid: process.env.TWILIO_ACCOUNT_SID,
     token: process.env.TWILIO_AUTH_TOKEN,
@@ -35,6 +40,7 @@ export const config = {
     verify: Number(process.env.IP_LIMIT_VERIFY || 30),
     search: Number(process.env.SEARCH_LIMIT_PER_MIN || 20),
     activate: Number(process.env.ACTIVATE_LIMIT_PER_MIN || 10),
+    calls: Number(process.env.CALL_LIMIT_PER_MIN || 3),
   },
 };
 

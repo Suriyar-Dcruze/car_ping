@@ -1,11 +1,11 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import { Backdrop } from '../components/Backdrop';
-import { Glass } from '../components/Glass';
-import { colors, gradient } from '../theme';
+import { Animated, Easing, StyleSheet, View } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { Ambient } from '../components/Ambient';
+import { colors } from '../theme';
+import { BrandName, LogoMark } from '../components/Logo';
 
-/** Logo springs in on a frosted tile, then breathes softly while the app restores the session. */
+/** Logo mark springs in, then breathes softly while the app restores the session. */
 export function SplashScreen() {
   const enter = useRef(new Animated.Value(0)).current;
   const breathe = useRef(new Animated.Value(0)).current;
@@ -21,20 +21,16 @@ export function SplashScreen() {
   const scale = Animated.multiply(enter.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1] }), breathe.interpolate({ inputRange: [0, 1], outputRange: [1, 1.05] }));
   return (
     <View style={s.root}>
-      <Backdrop />
+      <StatusBar style="light" />
+      <Ambient />
       <Animated.View style={{ alignItems: 'center', opacity: enter, transform: [{ scale }] }}>
-        <Glass radius={34} tone="strong" style={s.tile}>
-          <LinearGradient colors={gradient.primary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.logo}><Text style={s.logoText}>C</Text></LinearGradient>
-        </Glass>
-        <Text style={s.name}>Carping</Text>
+        <LogoMark size={96} />
+        <View style={s.name}><BrandName size={52} stacked /></View>
       </Animated.View>
     </View>
   );
 }
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
-  tile: { width: 112, height: 112, alignItems: 'center', justifyContent: 'center' },
-  logo: { width: 76, height: 76, borderRadius: 24, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'rgba(255,255,255,0.85)' },
-  logoText: { fontSize: 44, fontWeight: '800', color: colors.onPrimary },
-  name: { marginTop: 18, fontSize: 34, fontWeight: '800', color: colors.text, letterSpacing: 0.5 },
+  root: { flex: 1, backgroundColor: colors.dark, alignItems: 'center', justifyContent: 'center' },
+  name: { marginTop: 24, alignItems: 'center' },
 });

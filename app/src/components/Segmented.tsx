@@ -16,7 +16,7 @@ export function Segmented<T extends string>({ options, value, onChange }: { opti
   return (
     <Glass radius={18} style={s.track}>
       <View style={s.row} onLayout={(e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width + 8)}>
-        {seg > 0 ? <Animated.View style={[s.thumb, { width: seg, transform: [{ translateX: x }] }]}><Glass radius={14} tone="strong" intensity={30} shadow={false} interactive style={{ flex: 1 }} /></Animated.View> : null}
+        {seg > 0 ? <Animated.View style={[s.thumb, { width: seg, transform: [{ translateX: x }] }]}><Glass radius={14} tone="solid" shadow={false} style={{ flex: 1 }} /></Animated.View> : null}
         {options.map((o) => (
           <Pressable key={o.value} style={s.opt} onPress={() => { if (o.value !== value) { tap(); onChange(o.value); } }} accessibilityRole="tab" accessibilityState={{ selected: o.value === value }}>
             <Text style={[s.label, o.value === value && s.labelOn]}>{o.label}</Text>
@@ -33,5 +33,5 @@ const s = StyleSheet.create({
   thumb: { position: 'absolute', top: 0, bottom: 0, left: 0 },
   opt: { flex: 1, alignItems: 'center', paddingVertical: 10 },
   label: { fontSize: 15, fontWeight: '600', color: colors.muted },
-  labelOn: { color: colors.text },
+  labelOn: { color: colors.onPrimary },
 });
