@@ -41,6 +41,7 @@ export const config = {
     search: Number(process.env.SEARCH_LIMIT_PER_MIN || 20),
     activate: Number(process.env.ACTIVATE_LIMIT_PER_MIN || 10),
     calls: Number(process.env.CALL_LIMIT_PER_MIN || 3),
+    messages: Number(process.env.MESSAGE_LIMIT_PER_MIN || 20),
   },
 };
 

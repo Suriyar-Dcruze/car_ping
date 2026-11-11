@@ -10,7 +10,7 @@ import { HomeScreen } from './screens/HomeScreen';
 import { BottomNavigation } from './components/BottomNavigation';
 import { CallsScreen } from './screens/CallsScreen';
 import { NotificationsScreen } from './screens/NotificationsScreen';
-import { OrderListScreen, ShopScreen, InvoicesScreen, FeedbackScreen, SettingsScreen, HelpScreen } from './screens/PlaceholderScreens';
+import { ShopScreen, InvoicesScreen, FeedbackScreen, SettingsScreen, HelpScreen } from './screens/PlaceholderScreens';
 import { MyVehiclesScreen, VehicleDetailsScreen, AddVehicleScreen } from './screens/VehicleScreens';
 import { ActivateQRScreen } from './screens/ActivateQRScreen';
 import { CallLimitScreen, ViewETagScreen, DemoScreen } from './screens/InfoScreens';
@@ -19,8 +19,11 @@ import { EditProfileScreen } from './screens/EditProfileScreen';
 import { VehicleSheetScreen } from './screens/VehicleSheetScreen';
 import { QRScannerScreen } from './screens/QRScannerScreen';
 import { CreateAccountScreen } from './screens/CreateAccountScreen';
+import { MessagesScreen } from './screens/MessagesScreen';
+import { ChatScreen } from './screens/ChatScreen';
 import { CallProvider } from './call/CallContext';
 import type { Vehicle } from './api/home';
+import type { Conversation } from './api/messages';
 import { colors } from './theme';
 
 // Screens paint their own flat canvas; this just keeps the gap between transitions the same grey (dark for sign-in).
@@ -43,6 +46,7 @@ export type AppStackParams = {
   CallLimit: undefined;
   ViewETag: undefined;
   Notifications: undefined;
+  Chat: { conversation: Conversation };
   QRScanner: { purpose?: 'activate' } | undefined;
   MyProfile: undefined;
   EditProfile: undefined;
@@ -61,8 +65,8 @@ function Tabs() {
   return (
     <Tab.Navigator tabBar={(p) => <BottomNavigation {...p} />} screenOptions={{ headerShown: false, animation: 'shift', sceneStyle: { backgroundColor: colors.bg } }}>
       <Tab.Screen name="Home" component={HomeScreen} />
+      <Tab.Screen name="Messages" component={MessagesScreen} />
       <Tab.Screen name="Calls" component={CallsScreen} />
-      <Tab.Screen name="OrderList" component={OrderListScreen} />
       <Tab.Screen name="Shop" component={ShopScreen} />
     </Tab.Navigator>
   );
@@ -91,6 +95,7 @@ export function RootNavigator() {
           <AppStack.Screen name="CallLimit" component={CallLimitScreen} />
           <AppStack.Screen name="ViewETag" component={ViewETagScreen} />
           <AppStack.Screen name="Notifications" component={NotificationsScreen} />
+          <AppStack.Screen name="Chat" component={ChatScreen} />
           <AppStack.Screen name="MyProfile" component={MyProfileScreen} />
           <AppStack.Screen name="EditProfile" component={EditProfileScreen} />
           <AppStack.Screen name="Invoices" component={InvoicesScreen} />

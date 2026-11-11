@@ -5,6 +5,7 @@ import { config } from './config.js';
 import authRoutes from './routes/auth.js';
 import userRoutes from './routes/user.js';
 import vehicleRoutes from './routes/vehicles.js';
+import messageRoutes from './routes/messages.js';
 import { calls, etag, home, notifications } from './routes/misc.js';
 import { UPLOAD_ROOT } from './services/avatar.js';
 
@@ -28,6 +29,7 @@ export function createApp() {
   app.use('/api/etag', etag);
   app.use('/api/notifications', notifications);
   app.use('/api/home', home);
+  app.use('/api/messages', messageRoutes);
 
   app.use((_req, res) => res.status(404).json({ success: false, message: 'Not found' }));
   // eslint-disable-next-line no-unused-vars

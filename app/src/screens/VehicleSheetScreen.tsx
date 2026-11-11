@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Easing, Image, Pressable, ScrollView, useWindowDimensions, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
+import { StackActions, useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { Icon } from '../components/Icon';
 import { Glass } from '../components/Glass';
 import { PressableScale } from '../components/motion';
@@ -10,6 +10,8 @@ import { StatTile } from '../components/StatTile';
 import { colors, font, fonts, spacing } from '../theme';
 import { assetUrl } from '../api/client';
 import { useCall } from '../call/CallContext';
+import { startConversation } from '../api/messages';
+import { ApiError } from '../api/client';
 import type { AppStackParams } from '../navigation';
 
 /** Bottom sheet shown after scanning a Carping QR (or searching a vehicle): owner (masked), car, model, number, Call / Message. */
@@ -45,8 +47,20 @@ export function VehicleSheetScreen() {
   const { startCall } = useCall();
   const img = imgFailed ? null : assetUrl(v.imageUrl);
   const title = [v.make, v.model].filter(Boolean).join(' ') || 'Vehicle';
-  // Contacting an owner must go through a masked-call/messaging service so the number is never exposed; not connected yet.
-  const soon = (what: string) => setNotice({ kind: 'error', text: `${what} is not available yet. It will connect you without revealing the owner's number.` });
+  const [opening, setOpening] = useState(false);
+  // In-app private chat: opens (or reuses) the thread about this vehicle; the sheet is swapped for the chat.
+  const message = async () => {
+    if (opening) return;
+    setOpening(true);
+    setNotice(null);
+    try {
+      const conversation = await startConversation(v.id);
+      nav.dispatch(StackActions.replace('Chat', { conversation }));
+    } catch (e) {
+      setNotice({ kind: 'error', text: e instanceof ApiError ? e.message : 'Something went wrong. Please try again.' });
+      setOpening(false);
+    }
+  };
   // In-app call (WebRTC): the owner's Carping app rings; no phone numbers are used or shared.
   const call = async () => {
     if (calling) return;
@@ -93,15 +107,15 @@ export function VehicleSheetScreen() {
                   <Text style={s.aboutTitle}>Contact the owner</Text>
                   <View style={s.lock}><Icon name="lock-closed" size={16} color={colors.ink} /></View>
                 </View>
-                <Text style={s.aboutText}>Calls happen inside Carping, so neither of you sees the other's phone number.</Text>
+                <Text style={s.aboutText}>Calls and messages happen inside Carping, so neither of you sees the other's phone number.</Text>
               </Glass>
 
               {notice ? <View style={{ marginTop: 12 }}><Banner kind={notice.kind} text={notice.text} /></View> : null}
 
               <View style={s.actions}>
-                <PressableScale wrapStyle={s.btnWrap} style={s.btnWrap} accessibilityRole="button" onPress={() => soon('Messaging')}>
+                <PressableScale wrapStyle={s.btnWrap} style={s.btnWrap} accessibilityRole="button" accessibilityLabel="Message the owner privately" accessibilityState={{ busy: opening }} disabled={opening} onPress={message}>
                   <View style={[s.btn, s.btnSoft]}>
-                    <Icon name="chatbubble-outline" size={20} color={colors.text} /><Text style={[s.btnText, { color: colors.text }]}>Message</Text>
+                    {opening ? <ActivityIndicator color={colors.text} /> : <><Icon name="chatbubble-outline" size={20} color={colors.text} /><Text style={[s.btnText, { color: colors.text }]}>Message</Text></>}
                   </View>
                 </PressableScale>
                 <PressableScale wrapStyle={s.btnWrap} style={s.btnWrap} accessibilityRole="button" accessibilityLabel="Call the owner privately" accessibilityState={{ busy: calling }} disabled={calling} onPress={call}>

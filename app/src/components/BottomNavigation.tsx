@@ -6,24 +6,28 @@ import { Icon, IconName } from './Icon';
 import { Glass } from './Glass';
 import { PressableScale, tap } from './motion';
 import { colors } from '../theme';
+import { useUnreadMessages } from '../chat/useUnreadMessages';
 
 const ITEMS: Record<string, { label: string; icon: IconName; active: IconName }> = {
   Home: { label: 'Home', icon: 'home-outline', active: 'home' },
   Calls: { label: 'Calls', icon: 'call-outline', active: 'call' },
-  OrderList: { label: 'Orders', icon: 'checkbox-outline', active: 'checkbox' },
+  Messages: { label: 'Chats', icon: 'chatbubbles-outline', active: 'chatbubbles' },
   Shop: { label: 'Shop', icon: 'storefront-outline', active: 'storefront' },
 };
 
-function TabItem({ focused, item, onPress }: { focused: boolean; item: (typeof ITEMS)[string]; onPress: () => void }) {
+function TabItem({ focused, item, badge, onPress }: { focused: boolean; item: (typeof ITEMS)[string]; badge?: number; onPress: () => void }) {
   const v = useRef(new Animated.Value(focused ? 1 : 0)).current;
   useEffect(() => {
     Animated.spring(v, { toValue: focused ? 1 : 0, damping: 14, stiffness: 220, useNativeDriver: true }).start();
   }, [focused, v]);
   const color = focused ? colors.ink : 'rgba(255,255,255,0.5)';
   return (
-    <Pressable style={s.item} onPress={onPress} accessibilityRole="tab" accessibilityState={{ selected: focused }} accessibilityLabel={item.label}>
+    <Pressable style={s.item} onPress={onPress} accessibilityRole="tab" accessibilityState={{ selected: focused }} accessibilityLabel={badge ? `${item.label}, ${badge} unread` : item.label}>
       <Animated.View style={{ alignItems: 'center', gap: 2, transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [1, 1.06] }) }] }}>
-        <Icon name={focused ? item.active : item.icon} size={22} color={color} />
+        <View>
+          <Icon name={focused ? item.active : item.icon} size={22} color={color} />
+          {badge ? <View style={s.badge}><Text style={s.badgeText}>{badge > 99 ? '99+' : badge}</Text></View> : null}
+        </View>
         <Text style={[s.label, { color }]} numberOfLines={1}>{item.label}</Text>
       </Animated.View>
     </Pressable>
@@ -31,11 +35,12 @@ function TabItem({ focused, item, onPress }: { focused: boolean; item: (typeof I
 }
 
 /**
- * Floating navigation: a dark capsule holding the four tabs, with a white chip that slides (and stretches
+ * Floating navigation: a dark capsule holding the four tabs (Messages shows its unread count), with a white chip that slides (and stretches
  * a little in flight) to the selected tab, plus a separate round Scan button that opens the root-level scanner.
  */
 export function BottomNavigation({ state, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
+  const unread = useUnreadMessages();
   const tabs = state.routes.filter((r) => ITEMS[r.name]);
   const [w, setW] = useState(0);
   const x = useRef(new Animated.Value(0)).current;
@@ -61,7 +66,7 @@ export function BottomNavigation({ state, navigation }: BottomTabBarProps) {
             </Animated.View>
           ) : null}
           {tabs.map((route) => (
-            <TabItem key={route.key} focused={route.name === focusedName} item={ITEMS[route.name]} onPress={() => { if (route.name !== focusedName) { tap(); navigation.navigate(route.name); } }} />
+            <TabItem key={route.key} focused={route.name === focusedName} item={ITEMS[route.name]} badge={route.name === 'Messages' ? unread : 0} onPress={() => { if (route.name !== focusedName) { tap(); navigation.navigate(route.name); } }} />
           ))}
         </View>
       </Glass>
@@ -81,5 +86,7 @@ const s = StyleSheet.create({
   lens: { position: 'absolute', top: 0, bottom: 0, left: 0 },
   item: { flex: 1, alignItems: 'center', justifyContent: 'center', height: '100%' },
   label: { fontSize: 10.5, fontWeight: '700' },
+  badge: { position: 'absolute', top: -5, right: -11, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#17181C' },
+  badgeText: { color: colors.ink, fontSize: 10, fontWeight: '800' },
   scan: { width: 68, height: 68, alignItems: 'center', justifyContent: 'center' },
 });

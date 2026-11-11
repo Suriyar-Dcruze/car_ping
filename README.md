@@ -31,6 +31,14 @@ relays the WebRTC handshake over socket.io (`server/src/services/calls.js`); aud
 - Set `TURN_URL` / `TURN_USERNAME` / `TURN_CREDENTIAL` for production; without a TURN relay, calls between some
   mobile networks won't connect. Call sessions are kept in memory (single server instance).
 
+## In-app messages
+
+Tap **Message** on a vehicle (from search or a scan) to open a private chat with its owner; the chat icon on Home opens
+the inbox. Each thread is one person + one vehicle; both sides see only masked names and the plate, never numbers.
+Messages arrive live over socket.io (works in Expo Go and on web). If the other person's app is closed they get one
+bell notification per unread streak. Sending is limited to `MESSAGE_LIMIT_PER_MIN` (default 20) per user.
+Run `npm run migrate` once to create the `conversations` / `messages` tables.
+
 ## Production notes
 - `SMS_PROVIDER=twilio` + credentials; the server refuses to start in production with the console provider.
 - Serve the API only over HTTPS (TLS terminator), set `TRUST_PROXY` and `CORS_ORIGINS`.
