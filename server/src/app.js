@@ -10,7 +10,7 @@ import adminRoutes from './routes/admin.js';
 import { calls, etag, home, notifications } from './routes/misc.js';
 import { tagPage } from './routes/tagPage.js';
 import shopRoutes from './routes/shop.js';
-import { UPLOAD_ROOT } from './services/avatar.js';
+import { serveUpload } from './services/avatar.js';
 import { fileURLToPath } from 'node:url';
 
 const ADMIN_SITE = fileURLToPath(new URL('../admin', import.meta.url));
@@ -24,8 +24,8 @@ export function createApp() {
   app.use(express.json({ limit: '10kb' }));
 
   // Photos: random, unguessable filenames. Allow cross-origin so the web app (different port) can display them.
-  app.use('/uploads', (_req, res, next) => { res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin'); next(); },
-    express.static(UPLOAD_ROOT, { index: false, dotfiles: 'deny', maxAge: '1h' }));
+  // Photos (chat + profile) come from the database, so every server can serve every photo.
+  app.use('/uploads', serveUpload);
 
   app.get('/health', (_req, res) => res.json({ ok: true }));
   // Sticker QR links: other cameras land on an "install the app" page; only the app's scanner reads the code.

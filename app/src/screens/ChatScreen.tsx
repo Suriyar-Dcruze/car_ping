@@ -116,6 +116,11 @@ function Bubble({ row, onRetry, onOpenImage }: { row: Row; onRetry: () => void; 
   const mine = m.fromMe;
   const failed = m.pending === 'failed';
   const photo = m.localUri ?? assetUrl(m.image);
+  // A photo that can't be loaded shows a "tap to retry" tile instead of an empty bubble; `reload` re-requests it.
+  const [broken, setBroken] = useState(false);
+  const [reload, setReload] = useState(0);
+  const photoSrc = photo && reload ? `${photo}${photo.includes('?') ? '&' : '?'}r=${reload}` : photo;
+  const retryPhoto = () => { setBroken(false); setReload((n) => n + 1); };
   // Inside a group the corners facing the sender's side tighten.
   const corners = mine
     ? { borderTopRightRadius: row.first ? 20 : 6, borderBottomRightRadius: row.last ? 20 : 6 }
@@ -124,15 +129,23 @@ function Bubble({ row, onRetry, onOpenImage }: { row: Row; onRetry: () => void; 
     <View style={{ marginTop: row.first ? 10 : 2 }}>
       {row.day ? <View style={s.dayWrap}><Text style={s.day}>{row.day}</Text></View> : null}
       <View style={[s.bubbleRow, mine ? s.rowMine : s.rowTheirs]}>
-        <PressableScale disabled={!failed && !photo} onPress={failed ? onRetry : () => photo && onOpenImage(photo)} scaleTo={0.97} haptic={failed}
+        <PressableScale disabled={!failed && !photo} onPress={failed ? onRetry : broken ? retryPhoto : () => photo && onOpenImage(photoSrc!)} scaleTo={0.97} haptic={failed}
           accessibilityRole={failed || photo ? 'button' : undefined}
-          accessibilityLabel={`${mine ? 'You' : 'They'} ${photo ? 'sent a photo' : `said: ${m.body}`}. ${clock(m.at)}${mine ? `. ${TICK_LABEL[tickOf(m)]}` : ''}${photo && !failed ? '. Tap to view' : ''}`}
+          accessibilityLabel={`${mine ? 'You' : 'They'} ${photo ? 'sent a photo' : `said: ${m.body}`}. ${clock(m.at)}${mine ? `. ${TICK_LABEL[tickOf(m)]}` : ''}${photo && !failed ? (broken ? '. Photo unavailable, tap to retry' : '. Tap to view') : ''}`}
           wrapStyle={s.bubbleWrap}
           style={[m.pending === 'sending' && { opacity: 0.75 }]}>
           <View style={[s.bubble, mine ? s.mine : s.theirs, corners, photo && s.photoBubble]}>
             {photo ? (
               <View>
-                <Image source={{ uri: photo }} style={[s.photo, corners]} resizeMode="cover" />
+                {broken ? (
+                  <View style={[s.photo, corners, s.photoBroken]}>
+                    <Icon name="image-outline" size={28} color={colors.muted} />
+                    <Text style={s.photoBrokenText}>Photo unavailable</Text>
+                    <Text style={s.photoBrokenHint}>Tap to retry</Text>
+                  </View>
+                ) : (
+                  <Image key={reload} source={{ uri: photoSrc! }} style={[s.photo, corners]} resizeMode="cover" onError={() => setBroken(true)} />
+                )}
                 {m.pending === 'sending' ? <ActivityIndicator color="#fff" style={s.photoSpin} /> : null}
                 {!m.body ? <Meta m={m} onPhoto /> : null}
               </View>
@@ -521,6 +534,9 @@ const useS = makeStyles(({ colors, glass }) => ({
   textMine: { color: colors.onPrimary },
   photoBubble: { paddingHorizontal: 3, paddingVertical: 3, overflow: 'hidden' },
   photo: { width: 220, height: 220, backgroundColor: colors.tile, borderRadius: 17 },
+  photoBroken: { alignItems: 'center', justifyContent: 'center', gap: 4, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  photoBrokenText: { fontSize: 13.5, fontWeight: '600', color: colors.text, marginTop: 4 },
+  photoBrokenHint: { fontSize: 12, color: colors.muted },
   caption: { paddingHorizontal: 11, paddingTop: 7, paddingBottom: 6 },
   photoSpin: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   viewer: { flex: 1, backgroundColor: 'rgba(0,0,0,0.94)', alignItems: 'center', justifyContent: 'center' },
