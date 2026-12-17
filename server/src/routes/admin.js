@@ -252,9 +252,9 @@ router.get('/orders/:id/print', wrap(async (req, res) => {
   const stickers = [];
   for (const it of order.items) {
     if (it.kind === 'vehicle') {
-      for (let i = 0; i < it.quantity; i++) stickers.push(stickerSvg({ code: it.code, label: it.registration, background: it.background, accent: it.accent }));
+      for (let i = 0; i < it.quantity; i++) stickers.push(stickerSvg({ code: it.code, label: it.registration, background: it.background, accent: it.accent, style: it.style }));
     } else {
-      for (const code of it.codes) stickers.push(stickerSvg({ code, label: code, background: it.background, accent: it.accent }));
+      for (const code of it.codes) stickers.push(stickerSvg({ code, label: code, background: it.background, accent: it.accent, style: it.style }));
     }
   }
   res.json({ order, stickers });

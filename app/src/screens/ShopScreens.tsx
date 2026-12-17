@@ -16,7 +16,7 @@ import { fonts, makeStyles, spacing, useTheme } from '../theme';
 import { ApiError } from '../api/client';
 import { getETagsByVehicle, getProfile } from '../api/home';
 import {
-  cancelOrder, cartStore, Catalog, CartLine, deliveryFee, getCatalog, getOrders, Order, OrderStatus, placeOrder, rupees, StickerKind, useCart,
+  cancelOrder, cartStore, Catalog, CartLine, deliveryFee, getCatalog, getOrders, Order, OrderStatus, placeOrder, rupees, StickerKind, StickerStyle, useCart,
 } from '../api/shop';
 import { useAsync } from '../hooks/useAsync';
 import type { AppStackParams } from '../navigation';
@@ -99,6 +99,7 @@ export function ShopScreen() {
   const [vehicleId, setVehicleId] = useState<string | null>(null);
   const [background, setBackground] = useState('#1B2F5B');
   const [accent, setAccent] = useState('#FACC15');
+  const [style, setStyle] = useState<StickerStyle>('classic');
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState(false);
 
@@ -124,7 +125,7 @@ export function ShopScreen() {
   const add = () => {
     if (!canAdd) return;
     cartStore.add({
-      kind, quantity: Math.min(quantity, room), background, accent, unitPrice: product.price,
+      kind, quantity: Math.min(quantity, room), style, background, accent, unitPrice: product.price,
       ...(kind === 'vehicle' ? { vehicleId: picked!.vehicle.id, registration: picked!.vehicle.registrationNumber, code: picked!.code! } : {}),
     });
     setQuantity(1);
@@ -152,7 +153,7 @@ export function ShopScreen() {
       <Reveal>
         <View style={s.designer}>
           <View style={s.previewWrap}>
-            <Sticker width={previewW} background={background} accent={accent}
+            <Sticker width={previewW} style={style} background={background} accent={accent}
               code={kind === 'vehicle' ? picked?.code ?? null : null}
               label={kind === 'vehicle' ? picked?.vehicle.registrationNumber ?? 'YOUR PLATE' : 'CRP-XXXXXXXX'} />
           </View>
@@ -189,8 +190,24 @@ export function ShopScreen() {
             <Text style={[s.hint, { marginTop: 12 }]}>Each sticker gets its own code. Activate it in the app with Activate QR when you stick it on.</Text>
           )}
 
-          <Swatches label="Background" colors={cat.backgrounds} value={background} onChange={setBackground} />
-          <Swatches label="Accent" colors={cat.accents} value={accent} onChange={setAccent} />
+          <View style={{ marginTop: 18 }}>
+            <Text style={s.label}>Style · <Text style={{ color: colors.text }}>{cat.styles.find((x) => x.id === style)?.name}</Text></Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingRight: 8 }}>
+              {cat.styles.map((st) => {
+                const on = st.id === style;
+                return (
+                  <PressableScale key={st.id} onPress={() => setStyle(st.id)} scaleTo={0.94} accessibilityRole="radio" accessibilityState={{ selected: on }}
+                    accessibilityLabel={`Style: ${st.name}. ${st.description}`} style={[s.styleCard, on && s.styleCardOn]}>
+                    <Sticker width={58} style={st.id} background={background} accent={accent} />
+                    <Text style={[s.styleName, on && { color: colors.text }]} numberOfLines={1}>{st.name}</Text>
+                  </PressableScale>
+                );
+              })}
+            </ScrollView>
+          </View>
+          {/* The neon style is always black; its glow comes from the accent colour. */}
+          {style !== 'neon' ? <Swatches label="Background" colors={cat.backgrounds} value={background} onChange={setBackground} /> : null}
+          <Swatches label={style === 'neon' ? 'Neon colour' : 'Accent'} colors={cat.accents} value={accent} onChange={setAccent} />
 
           <View style={s.addRow}>
             <Stepper value={Math.min(quantity, Math.max(1, room))} max={Math.max(1, room)} onChange={setQuantity} label="stickers" />
@@ -209,9 +226,9 @@ export function ShopScreen() {
         <View style={s.card}>
           {cart.map((l, i) => (
             <View key={l.key} style={[s.line, i > 0 && s.lineSep]}>
-              <Sticker width={46} background={l.background} accent={l.accent} code={l.code ?? null} label={l.registration ?? 'CRP'} />
+              <Sticker width={46} style={l.style} background={l.background} accent={l.accent} code={l.code ?? null} label={l.registration ?? null} />
               <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={s.lineTitle} numberOfLines={1}>{l.kind === 'vehicle' ? l.registration : 'Blank stickers'}</Text>
+                <Text style={s.lineTitle} numberOfLines={1}>{l.kind === 'vehicle' ? l.registration : 'Blank stickers'} · {cat.styles.find((x) => x.id === l.style)?.name}</Text>
                 <Text style={s.hint}>{rupees(l.unitPrice)} each · {rupees(l.unitPrice * l.quantity)}</Text>
               </View>
               <Stepper value={l.quantity} min={0} max={l.quantity + room} onChange={(n) => cartStore.setQuantity(l.key, n)} label={`${l.registration ?? 'blank'} stickers`} />
@@ -281,7 +298,7 @@ export function ShopCheckoutScreen() {
         <Text style={s.cardTitle}>Order summary</Text>
         {cart.map((l) => (
           <View key={l.key} style={s.sumRow}>
-            <Text style={s.sumK} numberOfLines={1}>{l.quantity} × {l.kind === 'vehicle' ? `${l.registration} sticker` : 'Blank sticker'}</Text>
+            <Text style={s.sumK} numberOfLines={1}>{l.quantity} × {l.kind === 'vehicle' ? `${l.registration} sticker` : 'Blank sticker'}{catalog.data ? ` · ${catalog.data.styles.find((x) => x.id === l.style)?.name}` : ''}</Text>
             <Text style={s.sumV}>{rupees(l.unitPrice * l.quantity)}</Text>
           </View>
         ))}
@@ -355,7 +372,7 @@ function OrderCard({ o, onCancel, cancelling }: { o: Order; onCancel: () => void
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingVertical: 12 }}>
         {o.items.map((i) => (
           <View key={i.id} style={{ alignItems: 'center', gap: 4 }}>
-            <Sticker width={58} background={i.background} accent={i.accent} code={i.code ?? i.codes[0] ?? null} label={i.registration ?? i.codes[0] ?? 'CRP'} />
+            <Sticker width={58} style={i.style} background={i.background} accent={i.accent} code={i.code ?? i.codes[0] ?? null} label={i.registration ?? i.codes[0] ?? null} />
             <Text style={s.hint}>{i.quantity} × {i.kind === 'vehicle' ? i.registration : 'blank'}</Text>
           </View>
         ))}
@@ -426,6 +443,9 @@ const useS = makeStyles(({ colors, glass }) => ({
   productSub: { marginTop: 4, fontSize: 13, color: colors.muted, textAlign: 'center' },
   label: { fontSize: 12.5, fontWeight: '600', color: colors.muted, marginBottom: 8 },
   swatches: { gap: 10, paddingVertical: 2, paddingRight: 8 },
+  styleCard: { width: 82, alignItems: 'center', gap: 6, paddingVertical: 8, borderRadius: 14, borderWidth: 2, borderColor: 'transparent', backgroundColor: colors.tile },
+  styleCardOn: { borderColor: colors.text, backgroundColor: colors.card },
+  styleName: { fontSize: 11, fontWeight: '600', color: colors.muted, textAlign: 'center', paddingHorizontal: 4 },
   swatchRing: { width: 42, height: 42, borderRadius: 21, borderWidth: 2, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
   swatch: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   chip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 12, backgroundColor: colors.tile, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, alignItems: 'center' },

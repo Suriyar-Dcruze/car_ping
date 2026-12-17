@@ -48,6 +48,24 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   return data as T;
 }
 
+/** GET a non-JSON response (e.g. an SVG) as text, signed in. */
+export async function apiText(path: string): Promise<string> {
+  const token = await tokenStorage.get();
+  let res: Response;
+  try {
+    res = await fetch(API_URL + path, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  } catch {
+    throw new ApiError(0, NETWORK_ERROR);
+  }
+  if (!res.ok) {
+    if (res.status === 401) onUnauthorized?.();
+    let data: any = {};
+    try { data = await res.json(); } catch { /* not JSON */ }
+    throw new ApiError(res.status, data.message ?? 'Something went wrong. Please try again.', data);
+  }
+  return res.text();
+}
+
 /** Absolute URL for a server-relative path such as /uploads/avatars/x.jpg */
 export const assetUrl = (path: string | null | undefined) => (path ? (/^https?:/.test(path) ? path : API_URL + path) : null);
 

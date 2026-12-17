@@ -7,7 +7,9 @@ import { requireAuth } from '../middleware/auth.js';
 import { ApiError } from '../utils/errors.js';
 import { assertClean } from '../services/moderation.js';
 import { notify } from '../services/notify.js';
-import { ACCENTS, BACKGROUNDS, isAccent, isBackground } from '../services/sticker.js';
+import { ACCENTS, BACKGROUNDS, checkScan, isAccent, isBackground, isStyle, renderSticker, STYLES } from '../services/sticker.js';
+
+const styleName = (id) => STYLES.find((s) => s.id === id)?.name ?? 'chosen';
 
 /**
  * Shop: colourful QR stickers, paid cash on delivery.
@@ -46,6 +48,7 @@ export const toOrder = (o, items) => ({
     code: i.etag_code,
     codes: i.codes ?? [],
     quantity: i.quantity,
+    style: i.style ?? 'classic',
     background: i.background,
     accent: i.accent,
     unitPrice: i.unit_paise / 100,
@@ -68,6 +71,7 @@ router.get('/catalog', (_req, res) => {
       { kind: 'vehicle', title: 'Vehicle QR sticker', subtitle: 'Your vehicle’s eTag and number plate, ready to stick on', price: config.shop.vehicleSticker },
       { kind: 'blank', title: 'Blank QR stickers', subtitle: 'Fresh stickers to activate later on any vehicle', price: config.shop.blankSticker },
     ],
+    styles: STYLES,
     backgrounds: BACKGROUNDS,
     accents: ACCENTS,
     delivery: { fee: config.shop.deliveryFee, freeFrom: config.shop.freeDeliveryFrom },
@@ -75,6 +79,28 @@ router.get('/catalog', (_req, res) => {
     paymentMethods: ['cod'],
     linkBase: config.etagLinkUrl,
   });
+});
+
+const previewLimiter = rateLimit({
+  windowMs: 60_000,
+  limit: 240,
+  keyGenerator: (req) => `stk${req.user.id}`,
+  validate: { keyGeneratorIpFallback: false },
+  handler: (_req, res) => res.status(429).json({ success: false, message: 'Too many previews. Please wait a moment' }),
+});
+
+/**
+ * Live preview: the exact SVG that would be printed. ?style&background&accent&code&label (code/label optional:
+ * a sample code is shown for blank stickers). The app shows this in the Shop, the cart and My orders.
+ */
+router.get('/sticker', previewLimiter, (req, res) => {
+  const style = isStyle(req.query.style) ? req.query.style : 'classic';
+  const background = String(req.query.background ?? '').toUpperCase();
+  const accent = String(req.query.accent ?? '').toUpperCase();
+  if (!isBackground(background) || !isAccent(accent)) throw new ApiError(400, 'Please choose the sticker colours from the list');
+  const code = /^CRP-[A-Z0-9]{4,20}$/.test(String(req.query.code ?? '')) ? String(req.query.code) : 'CRP-SAMPLE00';
+  const label = /^[A-Z0-9 -]{1,16}$/.test(String(req.query.label ?? '')) ? String(req.query.label) : code;
+  res.set('Cache-Control', 'private, max-age=3600').type('image/svg+xml').send(renderSticker({ code, label, background, accent, style }).svg);
 });
 
 router.get('/orders', wrap(async (req, res) => {
@@ -129,7 +155,9 @@ router.post('/orders', orderLimiter, wrap(async (req, res) => {
     if (!isBackground(background) || !isAccent(accent)) throw new ApiError(400, 'Please choose the sticker colours from the list');
     const vehicleId = kind === 'vehicle' ? String(it.vehicleId ?? '') : null;
     if (kind === 'vehicle' && !/^\d{1,18}$/.test(vehicleId)) throw new ApiError(400, 'Please choose the vehicle for the sticker');
-    return { kind, quantity, background, accent, vehicleId };
+    const style = it.style ?? 'classic';
+    if (!isStyle(style)) throw new ApiError(400, 'Please choose a sticker style from the list');
+    return { kind, quantity, background, accent, vehicleId, style };
   });
   const copies = lines.reduce((n, l) => n + l.quantity, 0);
   if (copies > MAX_COPIES) throw new ApiError(400, `You can order up to ${MAX_COPIES} stickers at a time`);
@@ -149,13 +177,19 @@ router.post('/orders', orderLimiter, wrap(async (req, res) => {
       l.registration = rows[0].registration_number;
       l.code = rows[0].code;
       l.unit = config.shop.vehicleSticker;
+      // Never sell a sticker a phone can't read: decode the artwork before accepting it.
+      if (!checkScan({ code: l.code, label: l.registration, background: l.background, accent: l.accent, style: l.style })) {
+        throw new ApiError(422, `The ${styleName(l.style)} style doesn't scan reliably for ${l.registration} with these colours. Please pick another style or colour`);
+      }
     }
-    // Blank stickers: one fresh, unassigned code per copy.
+    // Blank stickers: one fresh, unassigned code per copy (a code whose artwork wouldn't scan is skipped).
     for (const l of lines.filter((x) => x.kind === 'blank')) {
       l.codes = [];
       l.unit = config.shop.blankSticker;
-      while (l.codes.length < l.quantity) {
+      for (let tries = 0; l.codes.length < l.quantity; tries++) {
+        if (tries > l.quantity * 5) throw new ApiError(422, `The ${styleName(l.style)} style doesn't scan reliably with these colours. Please pick another style or colour`);
         const code = `CRP-${randomBytes(4).toString('hex').toUpperCase()}`;
+        if (!checkScan({ code, label: code, background: l.background, accent: l.accent, style: l.style })) continue;
         const { rowCount } = await client.query('INSERT INTO etags (code) VALUES ($1) ON CONFLICT DO NOTHING', [code]);
         if (rowCount) l.codes.push(code);
       }
@@ -169,9 +203,9 @@ router.post('/orders', orderLimiter, wrap(async (req, res) => {
     const items = [];
     for (const l of lines) {
       const { rows } = await client.query(
-        `INSERT INTO sticker_order_items (order_id, kind, vehicle_id, registration, etag_code, codes, quantity, background, accent, unit_paise)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
-        [order.id, l.kind, l.vehicleId, l.registration ?? null, l.code ?? null, l.codes ?? [], l.quantity, l.background, l.accent, paise(l.unit)]);
+        `INSERT INTO sticker_order_items (order_id, kind, vehicle_id, registration, etag_code, codes, quantity, background, accent, unit_paise, style)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
+        [order.id, l.kind, l.vehicleId, l.registration ?? null, l.code ?? null, l.codes ?? [], l.quantity, l.background, l.accent, paise(l.unit), l.style]);
       items.push(rows[0]);
     }
     await client.query('COMMIT');
