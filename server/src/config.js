@@ -33,6 +33,16 @@ export const config = {
       ? `"${process.env.EMAIL_FROM_NAME || 'Carping'}" <${process.env.EMAIL_FROM_ADDRESS}>`
       : process.env.EMAIL_FROM || 'Carping <no-reply@carping.app>',
   },
+  // Base address printed into sticker QRs (<this>/t/CODE). Must match the app's EXPO_PUBLIC_ETAG_LINK_URL and be a
+  // public https domain before real stickers are printed.
+  etagLinkUrl: (process.env.ETAG_LINK_URL || `http://localhost:${process.env.PORT || 4100}`).replace(/\/+$/, ''),
+  // Shop (cash on delivery). Prices in rupees; delivery is free from `freeDeliveryFrom` upwards.
+  shop: {
+    vehicleSticker: Number(process.env.SHOP_PRICE_VEHICLE_STICKER || 149),
+    blankSticker: Number(process.env.SHOP_PRICE_BLANK_STICKER || 99),
+    deliveryFee: Number(process.env.SHOP_DELIVERY_FEE || 40),
+    freeDeliveryFrom: Number(process.env.SHOP_FREE_DELIVERY_FROM || 499),
+  },
   // Store links on the page a sticker QR opens outside the app (/t/:code). Empty = "coming soon".
   appLinks: { playStoreUrl: process.env.PLAY_STORE_URL || '', appStoreUrl: process.env.APP_STORE_URL || '' },
   // In-app WebRTC calls: how long the owner's app rings, and an optional TURN relay for strict mobile networks

@@ -62,6 +62,7 @@
       <nav class="nav" aria-label="Sections">
         <a href="#/analytics" data-tab="analytics"><i class="mdi" aria-hidden="true">&#xf0128;</i>Analytics</a>
         <a href="#/users" data-tab="users"><i class="mdi" aria-hidden="true">&#xf000f;</i>Users</a>
+        <a href="#/orders" data-tab="orders"><i class="mdi" aria-hidden="true">&#xf0110;</i>Orders</a>
       </nav>
       <div class="side-foot">
         <div class="seg theme-seg" role="group" aria-label="Appearance">
@@ -110,6 +111,24 @@
       </section>
 
       <section id="user" class="page" hidden></section>
+      <section id="orders" class="page" hidden>
+        <div class="page-head">
+          <div><h1>Orders</h1><p class="page-sub">QR sticker orders from the Shop · cash on delivery.</p></div>
+          <form id="orderSearchForm" class="search" role="search">
+            <i class="mdi" aria-hidden="true">&#xf0349;</i>
+            <input id="orderSearch" type="search" placeholder="Search order no., name, phone, city or plate" aria-label="Search orders">
+          </form>
+        </div>
+        <div class="seg status-seg" role="group" aria-label="Order status">
+          <button type="button" data-status="">All</button>
+          <button type="button" data-status="placed">Placed</button>
+          <button type="button" data-status="printed">Printed</button>
+          <button type="button" data-status="shipped">Shipped</button>
+          <button type="button" data-status="delivered">Delivered</button>
+          <button type="button" data-status="cancelled">Cancelled</button>
+        </div>
+        <div id="orderList" class="order-list"></div>
+      </section>
     </div>
   </div>
 

@@ -10,7 +10,8 @@ import { HomeScreen } from './screens/HomeScreen';
 import { BottomNavigation } from './components/BottomNavigation';
 import { CallsScreen } from './screens/CallsScreen';
 import { NotificationsScreen } from './screens/NotificationsScreen';
-import { ShopScreen, InvoicesScreen, FeedbackScreen, SettingsScreen, HelpScreen } from './screens/PlaceholderScreens';
+import { InvoicesScreen, FeedbackScreen, SettingsScreen, HelpScreen } from './screens/PlaceholderScreens';
+import { ShopScreen, ShopCheckoutScreen, ShopOrdersScreen } from './screens/ShopScreens';
 import { MyVehiclesScreen, VehicleDetailsScreen, AddVehicleScreen } from './screens/VehicleScreens';
 import { ActivateQRScreen } from './screens/ActivateQRScreen';
 import { CallLimitScreen, ViewETagScreen, DemoScreen } from './screens/InfoScreens';
@@ -57,6 +58,8 @@ export type AppStackParams = {
   MyProfile: undefined;
   EditProfile: undefined;
   Invoices: undefined;
+  ShopCheckout: undefined;
+  ShopOrders: { placed?: string } | undefined;
   Feedback: undefined;
   Settings: undefined;
   Help: undefined;
@@ -123,6 +126,8 @@ export function RootNavigator() {
           <AppStack.Screen name="MyProfile" component={MyProfileScreen} />
           <AppStack.Screen name="EditProfile" component={EditProfileScreen} />
           <AppStack.Screen name="Invoices" component={InvoicesScreen} />
+          <AppStack.Screen name="ShopCheckout" component={ShopCheckoutScreen} />
+          <AppStack.Screen name="ShopOrders" component={ShopOrdersScreen} />
           <AppStack.Screen name="Feedback" component={FeedbackScreen} />
           <AppStack.Screen name="Settings" component={SettingsScreen} />
           <AppStack.Screen name="Help" component={HelpScreen} />
