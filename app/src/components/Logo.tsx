@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
-import { colors, fonts } from '../theme';
+import { colors, createStyles, fonts } from '../theme';
 
 /**
  * Carping mark: a rounded tile holding an open "C" ring (a radar/scan sweep) around a dot (the vehicle being found).
@@ -21,7 +21,7 @@ export function LogoMark({ size = 40, tone = 'light' }: { size?: number; tone?: 
 }
 
 /**
- * "Carping" in Unbounded Bold, the same face as the welcome headline ("Scan. Connect. Move on."), set tight in white.
+ * "Carping" in Plus Jakarta Sans Bold, the same face as the welcome headline ("Scan. Connect. Move on."), set tight in white.
  * `stacked` breaks it into "Car" / "ping" with the lines pulled close together, poster style.
  */
 export function BrandName({ size = 24, tone = 'light', stacked }: { size?: number; tone?: 'light' | 'dark'; stacked?: boolean }) {
@@ -49,7 +49,7 @@ export function Wordmark({ size = 36, tone = 'light' }: { size?: number; tone?: 
   );
 }
 
-const s = StyleSheet.create({
+const s = createStyles({
   row: { flexDirection: 'row', alignItems: 'center' },
   word: { fontFamily: fonts.brand, letterSpacing: -0.8, includeFontPadding: false },
 });

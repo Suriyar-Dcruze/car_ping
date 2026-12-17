@@ -9,7 +9,7 @@ export async function notify(userId, kind, title, body = null) {
       [userId, kind, title, body],
     );
     const r = rows[0];
-    emitToUser(userId, 'notification', { id: String(r.id), kind: r.kind, title: r.title, body: r.body, at: r.created_at });
+    emitToUser(userId, 'notification', { id: String(r.id), kind: r.kind, title: r.title, body: r.body, at: r.created_at, read: false });
   } catch (e) {
     console.error('notify failed', e.message);
   }

@@ -10,7 +10,8 @@ router.use(requireAuth);
 const toDto = (u) => ({
   id: String(u.id),
   name: u.name ?? null,
-  mobile: u.country_code + u.mobile_number,
+  email: u.email ?? null,
+  mobile: u.mobile_number ? u.country_code + u.mobile_number : null,
   pincode: u.pincode ?? null,
   state: u.state ?? null,
   city: u.city ?? null,
@@ -21,7 +22,7 @@ const toDto = (u) => ({
 const clean = (v) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ') : '');
 const TEXT = /^[\p{L}\p{N}][\p{L}\p{N}\p{M} .,'()/#&-]*$/u;
 
-// Editable fields -> validator returning the cleaned value or throwing. The mobile number is never editable here.
+// Editable fields -> validator returning the cleaned value or throwing. The sign-in email and mobile number are never editable here.
 const FIELDS = {
   name: (v) => {
     const s = clean(v);

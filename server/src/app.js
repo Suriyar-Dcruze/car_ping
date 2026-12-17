@@ -6,8 +6,12 @@ import authRoutes from './routes/auth.js';
 import userRoutes from './routes/user.js';
 import vehicleRoutes from './routes/vehicles.js';
 import messageRoutes from './routes/messages.js';
+import adminRoutes from './routes/admin.js';
 import { calls, etag, home, notifications } from './routes/misc.js';
 import { UPLOAD_ROOT } from './services/avatar.js';
+import { fileURLToPath } from 'node:url';
+
+const ADMIN_SITE = fileURLToPath(new URL('../admin', import.meta.url));
 
 export function createApp() {
   const app = express();
@@ -30,6 +34,9 @@ export function createApp() {
   app.use('/api/notifications', notifications);
   app.use('/api/home', home);
   app.use('/api/messages', messageRoutes);
+  app.use('/api/admin', adminRoutes);
+  // Admin website (analytics + user details). Data comes from /api/admin, which checks ADMIN_EMAILS.
+  app.use('/admin', express.static(ADMIN_SITE, { dotfiles: 'deny', maxAge: 0 }));
 
   app.use((_req, res) => res.status(404).json({ success: false, message: 'Not found' }));
   // eslint-disable-next-line no-unused-vars

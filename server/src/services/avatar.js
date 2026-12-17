@@ -29,3 +29,17 @@ export async function deleteAvatar(path) {
   if (!path || !/^\/uploads\/avatars\/[\w.-]+$/.test(path)) return;
   await unlink(join(UPLOAD_ROOT, path.replace('/uploads/', ''))).catch(() => {});
 }
+
+// Chat photos: 128-bit random names, so a file can only be opened by someone the link was sent to.
+export async function saveChatImage(buf, ext) {
+  const dir = join(UPLOAD_ROOT, 'chat');
+  await mkdir(dir, { recursive: true });
+  const file = `${crypto.randomBytes(16).toString('hex')}.${ext}`;
+  await writeFile(join(dir, file), buf);
+  return `/uploads/chat/${file}`;
+}
+
+export async function deleteChatImage(path) {
+  if (!path || !/^\/uploads\/chat\/[\w.-]+$/.test(path)) return;
+  await unlink(join(UPLOAD_ROOT, path.replace('/uploads/', ''))).catch(() => {});
+}

@@ -222,11 +222,40 @@ notifications.get('/', async (req, res, next) => {
   try {
     const kind = ['alert', 'notification'].includes(req.query.kind) ? req.query.kind : null;
     const { rows } = await pool.query(
-      `SELECT id, kind, title, body, created_at FROM notifications
+      `SELECT id, kind, title, body, created_at, read_at FROM notifications
        WHERE user_id = $1 ${kind ? 'AND kind = $2' : ''}
        ORDER BY created_at DESC, id DESC LIMIT 100`,
       kind ? [req.user.id, kind] : [req.user.id],
     );
-    res.json({ items: rows.map((r) => ({ id: String(r.id), kind: r.kind, title: r.title, body: r.body, at: r.created_at })) });
+    res.json({ items: rows.map((r) => ({ id: String(r.id), kind: r.kind, title: r.title, body: r.body, at: r.created_at, read: !!r.read_at })) });
+  } catch (e) { next(e); }
+});
+
+// Unread counts per tab (and the total for the bell on Home).
+notifications.get('/unread', async (req, res, next) => {
+  try {
+    const { rows } = await pool.query(
+      'SELECT kind, count(*) AS n FROM notifications WHERE user_id = $1 AND read_at IS NULL GROUP BY kind', [req.user.id]);
+    const by = Object.fromEntries(rows.map((r) => [r.kind, Number(r.n)]));
+    const alert = by.alert ?? 0;
+    const notification = by.notification ?? 0;
+    res.json({ alert, notification, total: alert + notification });
+  } catch (e) { next(e); }
+});
+
+// "Mark all as read".
+notifications.post('/read', async (req, res, next) => {
+  try {
+    await pool.query('UPDATE notifications SET read_at = now() WHERE user_id = $1 AND read_at IS NULL', [req.user.id]);
+    res.json({ success: true });
+  } catch (e) { next(e); }
+});
+
+// One item, when it's opened. Only the owner's own notifications can be touched.
+notifications.post('/:id/read', async (req, res, next) => {
+  try {
+    if (!/^\d{1,18}$/.test(String(req.params.id))) throw new ApiError(404, 'Notification not found');
+    await pool.query('UPDATE notifications SET read_at = now() WHERE id = $1 AND user_id = $2 AND read_at IS NULL', [req.params.id, req.user.id]);
+    res.json({ success: true });
   } catch (e) { next(e); }
 });

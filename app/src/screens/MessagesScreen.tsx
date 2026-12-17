@@ -4,10 +4,11 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { ScreenShell, EmptyState } from '../components/ScreenShell';
 import { Icon } from '../components/Icon';
+import { PersonAvatar } from '../components/PersonAvatar';
 import { Skeleton } from '../components/LoadingState';
 import { ErrorState } from '../components/ErrorState';
 import { PressableScale, Reveal } from '../components/motion';
-import { colors, spacing } from '../theme';
+import { fonts, makeStyles, useTheme } from '../theme';
 import { getConversations, Conversation } from '../api/messages';
 import { onEvent } from '../api/socket';
 import { useAsync } from '../hooks/useAsync';
@@ -17,46 +18,55 @@ import type { AppStackParams } from '../navigation';
 export const shortTime = (iso: string) => {
   const d = new Date(iso);
   const now = new Date();
-  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
   if (new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).toDateString() === d.toDateString()) return 'Yesterday';
   if (now.getTime() - d.getTime() < 6 * 864e5) return d.toLocaleDateString([], { weekday: 'short' });
   return d.toLocaleDateString([], { day: 'numeric', month: 'short' });
 };
 
-/** Initials from a masked label ("J*** D**" -> "JD"). */
-const initials = (label: string) => label.split(/\s+/).map((w) => w[0]).filter((c) => c && /\p{L}/u.test(c)).slice(0, 2).join('').toUpperCase();
 
-/** iMessage-style row: unread dot, grey initials avatar, bold name + time, two-line preview, hairline under the text. */
-function ThreadRow({ c, index, last, onPress }: { c: Conversation; index: number; last: boolean; onPress: () => void }) {
+/**
+ * One chat as a ticket card: a band with the plate (navy when unread), whose vehicle it's about and the time,
+ * then the person, an unread dot and the last message (bold while unread).
+ */
+function ThreadCard({ c, index, onPress }: { c: Conversation; index: number; onPress: () => void }) {
+  const { colors } = useTheme();
+  const s = useS();
   const unread = c.unread > 0;
   const preview = c.lastMessage ? `${c.lastMessage.fromMe ? 'You: ' : ''}${c.lastMessage.body.replace(/\s+/g, ' ')}` : '';
-  const ini = initials(c.peerLabel);
+  const role = c.role === 'owner' ? 'About your vehicle' : 'Vehicle owner';
   return (
     <Reveal index={index}>
-      <PressableScale onPress={onPress} scaleTo={0.985} accessibilityRole="button"
-        accessibilityLabel={`${c.peerLabel} about ${c.vehicle.registrationNumber}${unread ? `, ${c.unread} unread` : ''}. ${preview}`}
-        style={s.row}>
-        <View style={s.dotCol}>{unread ? <View style={s.dot} /> : null}</View>
-        <View style={s.avatar}>
-          {ini ? <Text style={s.avatarText}>{ini}</Text> : <Icon name="person" size={24} color="#FFFFFF" />}
+      <PressableScale onPress={onPress} scaleTo={0.98} accessibilityRole="button"
+        accessibilityLabel={`${c.peerLabel}, ${c.vehicle.registrationNumber}, ${role}${unread ? `, ${c.unread} unread` : ''}. ${preview}`}
+        style={[s.card, unread && s.cardUnread]}>
+        <View style={s.band}>
+          <View style={[s.plate, unread && s.plateOn]}><Text style={[s.plateText, unread && s.plateTextOn]}>{c.vehicle.registrationNumber}</Text></View>
+          <Text style={s.role} numberOfLines={1}>{role}</Text>
+          {c.lastMessage ? <Text style={[s.time, unread && s.timeOn]}>{shortTime(c.lastMessage.at)}</Text> : null}
         </View>
-        <View style={[s.textCol, !last && s.divider]}>
-          <View style={s.line}>
-            <Text style={s.name} numberOfLines={1}>{c.peerLabel}</Text>
-            {c.lastMessage ? <Text style={s.time}>{shortTime(c.lastMessage.at)}</Text> : null}
-            <Icon name="chevron-forward" size={15} color="rgba(235,235,245,0.3)" />
+        <View style={s.body}>
+          {/* An illustrated person (the same one every time for this chat); real photos are never shared. */}
+          <PersonAvatar seed={c.role === 'starter' ? `owner-${c.vehicle.registrationNumber}` : `chat-${c.id}`} size={46} ring={colors.sheet} style={s.avatar} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <View style={s.nameRow}>
+              <Text style={s.name} numberOfLines={1}>{c.peerLabel}</Text>
+              {unread ? <View style={s.dot} /> : null}
+            </View>
+            <Text style={[s.preview, unread && s.previewOn]} numberOfLines={2}>{preview}</Text>
           </View>
-          <Text style={s.plate} numberOfLines={1}>{c.vehicle.registrationNumber} · {c.role === 'owner' ? 'About your vehicle' : 'Vehicle owner'}</Text>
-          <Text style={[s.preview, unread && s.previewUnread]} numberOfLines={2}>{preview}</Text>
+          <Icon name="chevron-forward" size={18} color={colors.inactive} />
         </View>
       </PressableScale>
     </Reveal>
   );
 }
 
-/** Inbox: every private chat the user is in, whether they contacted an owner or someone contacted them. */
+/** Chats ("Card Stack"): every private chat the user is in, whether they contacted an owner or someone contacted them. */
 export function MessagesScreen() {
   const nav = useNavigation<NativeStackNavigationProp<AppStackParams>>();
+  const { colors } = useTheme();
+  const s = useS();
   const { data, loading, error, retry } = useAsync(getConversations);
   const firstFocus = React.useRef(true);
   useFocusEffect(useCallback(() => {
@@ -65,19 +75,27 @@ export function MessagesScreen() {
   }, [retry]));
   useEffect(() => onEvent('message:new', () => void retry()), [retry]);
 
+  const fresh = data?.reduce((n, c) => n + c.unread, 0) ?? 0;
+  const badge = fresh ? (
+    <View style={s.newPill} accessibilityLabel={`${fresh} new messages`}>
+      <View style={s.newDot} />
+      <Text style={s.newText}>{fresh} new</Text>
+    </View>
+  ) : null;
+
   let body: React.ReactNode;
-  if (loading && !data) body = <View style={{ gap: 12 }}>{[0, 1, 2].map((i) => <Skeleton key={i} height={76} radius={24} />)}</View>;
+  if (loading && !data) body = <View style={{ gap: 12 }}>{[0, 1, 2].map((i) => <Skeleton key={i} height={128} radius={18} />)}</View>;
   else if (error && !data) body = <ErrorState error={error} onRetry={retry} />;
   else if (!data || data.length === 0) {
     body = <EmptyState icon="chatbubbles-outline" title="No messages yet" message="Message a vehicle owner from search or a scan. Chats about your own vehicles show up here too." />;
   } else {
-    body = <View style={s.list}>{data.map((c, i) => <ThreadRow key={c.id} c={c} index={i} last={i === data.length - 1} onPress={() => nav.navigate('Chat', { conversation: c })} />)}</View>;
+    body = <View style={{ gap: 12 }}>{data.map((c, i) => <ThreadCard key={c.id} c={c} index={i} onPress={() => nav.navigate('Chat', { conversation: c })} />)}</View>;
   }
 
   return (
-    <ScreenShell title="Chats" tab>
+    <ScreenShell title="Chats" tab accessory={badge}>
       <View style={s.lockRow}>
-        <Icon name="lock-closed" size={13} color={colors.accent} />
+        <Icon name="lock-closed-outline" size={12} color={colors.muted} />
         <Text style={s.lockText}>Private chats · phone numbers stay hidden</Text>
       </View>
       {body}
@@ -85,21 +103,33 @@ export function MessagesScreen() {
   );
 }
 
-const s = StyleSheet.create({
-  lockRow: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: 'rgba(212,180,131,0.12)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(212,180,131,0.4)', marginBottom: 16 },
-  lockText: { color: colors.accent, fontSize: 12.5, fontWeight: '600' },
-  list: { marginHorizontal: -spacing.lg + 4 },
-  row: { flexDirection: 'row', alignItems: 'flex-start', paddingTop: 10 },
-  dotCol: { width: 18, height: 52, alignItems: 'center', justifyContent: 'center' },
-  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#0A84FF' },
-  avatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: '#8E8E93', alignItems: 'center', justifyContent: 'center', marginRight: 12 },
-  avatarText: { color: '#FFFFFF', fontSize: 20, fontWeight: '600' },
-  textCol: { flex: 1, minWidth: 0, paddingBottom: 12, paddingRight: spacing.lg - 4 },
-  divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(84,84,88,0.65)' },
-  line: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  name: { flex: 1, fontSize: 17, fontWeight: '600', color: '#FFFFFF' },
-  time: { fontSize: 15, color: 'rgba(235,235,245,0.6)' },
-  plate: { fontSize: 12.5, color: 'rgba(235,235,245,0.6)', marginTop: 1, letterSpacing: 0.3 },
-  preview: { fontSize: 15, lineHeight: 20, color: 'rgba(235,235,245,0.6)', marginTop: 2 },
-  previewUnread: { color: '#FFFFFF' },
-});
+const useS = makeStyles(({ colors, glass }) => ({
+  newPill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: colors.accentSoft },
+  newDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.accentSolid },
+  newText: { fontFamily: fonts.monoBold, fontSize: 12, color: colors.accent },
+  lockRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: -10, marginBottom: 16 },
+  lockText: { color: colors.muted, fontSize: 12.5 },
+  card: { borderRadius: 18, overflow: 'hidden', backgroundColor: glass.fill, borderWidth: StyleSheet.hairlineWidth, borderColor: glass.border },
+  cardUnread: {
+    borderColor: colors.border, borderWidth: 1,
+    shadowColor: '#000000', shadowOpacity: glass.shadowOpacity, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 3,
+  },
+  band: {
+    flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 9,
+    backgroundColor: colors.tile, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border,
+  },
+  plate: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 7, backgroundColor: glass.fill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  plateOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  plateText: { fontFamily: fonts.monoBold, fontSize: 11.5, letterSpacing: 0.6, color: colors.text },
+  plateTextOn: { color: colors.onPrimary },
+  role: { flex: 1, fontSize: 12.5, color: colors.muted },
+  time: { fontSize: 12, color: colors.muted },
+  timeOn: { fontFamily: fonts.monoBold, color: colors.text },
+  body: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
+  avatar: { shadowColor: '#0B1730', shadowOpacity: 0.14, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  name: { flexShrink: 1, fontSize: 15.5, fontWeight: '600', color: colors.text },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.accentSolid },
+  preview: { fontSize: 14, lineHeight: 19, color: colors.muted, marginTop: 3 },
+  previewOn: { color: colors.text, fontWeight: '600' },
+}));

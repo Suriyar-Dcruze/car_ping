@@ -45,3 +45,11 @@ Run `npm run migrate` once to create the `conversations` / `messages` tables.
 - OTPs are stored as HMAC-SHA256 (keyed with `OTP_PEPPER`), single use, 5 min TTL, 5 attempts, 30 s resend cooldown,
   5 requests/hour per number, plus per-IP limits.
 - Future screens: add to `AppStack` in `app/src/navigation.tsx`; protect API routes with `requireAuth`.
+
+## Admin website
+
+Open `http://localhost:4100/admin/` (served by the API). It has **Analytics** (totals, daily sign-ups, eTag activations,
+messages and calls for 7/30/90 days, users by city) and **Users** (search by name, email, mobile, city or plate; full
+profile, vehicles + eTags, call usage, recent calls; block/unblock). Message contents are never shown.
+Access: put admin emails in `ADMIN_EMAILS` in `server/.env` (comma-separated) and restart the API; sign in with the
+normal email code. Everyone else gets "no admin access". API: `/api/admin/*` (checked server-side on every request).

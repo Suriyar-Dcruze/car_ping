@@ -3,42 +3,67 @@ import { pool } from '../db.js';
 import { config } from '../config.js';
 import { ApiError } from '../utils/errors.js';
 import { sendOtpSms } from './sms.js';
+import { sendOtpEmail } from './email.js';
 
-const hashOtp = (mobile, otp) =>
-  crypto.createHmac('sha256', config.otpPepper).update(`${mobile}:${otp}`).digest('hex');
+const hashOtp = (key, otp) =>
+  crypto.createHmac('sha256', config.otpPepper).update(`${key}:${otp}`).digest('hex');
+
+/**
+ * Who is signing in: an email address (the app's default) or a mobile number. `key` is what the code is sent to
+ * and what otp_verifications rows are matched on (`col`); find/upsert locate the user it belongs to.
+ */
+export const emailIdentity = (email) => ({
+  key: email,
+  col: 'email',
+  find: ['SELECT * FROM users WHERE lower(email) = $1 AND is_active = TRUE', [email]],
+  upsert: [
+    `INSERT INTO users (email) VALUES ($1)
+     ON CONFLICT (lower(email)) WHERE email IS NOT NULL DO UPDATE SET updated_at = users.updated_at
+     RETURNING *`,
+    [email],
+  ],
+  send: (otp) => sendOtpEmail(email, otp),
+  label: 'Email',
+});
+
+export const mobileIdentity = (parsed) => ({
+  key: parsed.e164,
+  col: 'mobile_number',
+  find: ['SELECT * FROM users WHERE country_code = $1 AND mobile_number = $2 AND is_active = TRUE', [parsed.countryCode, parsed.national]],
+  upsert: [
+    `INSERT INTO users (mobile_number, country_code) VALUES ($1, $2)
+     ON CONFLICT (country_code, mobile_number) DO UPDATE SET updated_at = users.updated_at
+     RETURNING *`,
+    [parsed.national, parsed.countryCode],
+  ],
+  send: (otp) => sendOtpSms(parsed.e164, otp),
+  label: 'SMS',
+});
 
 const generateOtp = () => String(crypto.randomInt(0, 1_000_000)).padStart(config.otp.length, '0');
 
 const safeEqualHex = (a, b) => crypto.timingSafeEqual(Buffer.from(a, 'hex'), Buffer.from(b, 'hex'));
 
-export async function findActiveUser(parsed) {
-  const { rows } = await pool.query(
-    'SELECT * FROM users WHERE country_code = $1 AND mobile_number = $2 AND is_active = TRUE',
-    [parsed.countryCode, parsed.national],
-  );
+export async function findActiveUser(id) {
+  const { rows } = await pool.query(id.find[0], id.find[1]);
   return rows[0] || null;
 }
 
 /**
- * Sign-up and sign-in share one flow: a number we have never seen gets an account created here (unverified,
- * no name yet); it becomes a real account once the OTP is verified and the user completes their profile.
+ * Sign-up and sign-in share one flow: an email (or number) we have never seen gets an account created here
+ * (unverified, no name yet); it becomes a real account once the OTP is verified and the user completes their profile.
  * Deactivated accounts are refused and never re-opened.
  */
-async function findOrCreateUser(parsed) {
-  const { rows } = await pool.query(
-    `INSERT INTO users (mobile_number, country_code) VALUES ($1, $2)
-     ON CONFLICT (country_code, mobile_number) DO UPDATE SET updated_at = users.updated_at
-     RETURNING *`,
-    [parsed.national, parsed.countryCode],
-  );
+async function findOrCreateUser(id) {
+  const { rows } = await pool.query(id.upsert[0], id.upsert[1]);
   const user = rows[0];
   if (!user.is_active) throw new ApiError(403, 'This account has been deactivated. Please contact Carping support');
   return user;
 }
 
 /** Issues a fresh OTP, invalidating any previous one. Enforces cooldown + hourly cap. */
-export async function issueOtp(parsed) {
-  const user = await findOrCreateUser(parsed);
+export async function issueOtp(id) {
+  const user = await findOrCreateUser(id);
 
   const client = await pool.connect();
   let row;
@@ -51,8 +76,8 @@ export async function issueOtp(parsed) {
     const { rows: stats } = await client.query(
       `SELECT count(*) FILTER (WHERE created_at > now() - interval '1 hour')::int AS last_hour,
               EXTRACT(EPOCH FROM (now() - max(created_at)))::float AS since_last
-       FROM otp_verifications WHERE mobile_number = $1`,
-      [parsed.e164],
+       FROM otp_verifications WHERE ${id.col} = $1`,
+      [id.key],
     );
     const { last_hour, since_last } = stats[0];
     if (last_hour >= config.otp.maxRequestsPerHour) {
@@ -65,14 +90,14 @@ export async function issueOtp(parsed) {
 
     await client.query(
       `UPDATE otp_verifications SET expires_at = now()
-       WHERE mobile_number = $1 AND is_verified = FALSE AND expires_at > now()`,
-      [parsed.e164],
+       WHERE ${id.col} = $1 AND is_verified = FALSE AND expires_at > now()`,
+      [id.key],
     );
     const { rows } = await client.query(
-      `INSERT INTO otp_verifications (user_id, mobile_number, otp_hash, expires_at)
+      `INSERT INTO otp_verifications (user_id, ${id.col}, otp_hash, expires_at)
        VALUES ($1, $2, $3, now() + make_interval(secs => $4))
        RETURNING id, expires_at`,
-      [user.id, parsed.e164, hashOtp(parsed.e164, otp), config.otp.ttlSeconds],
+      [user.id, id.key, hashOtp(id.key, otp), config.otp.ttlSeconds],
     );
     row = rows[0];
     await client.query('COMMIT');
@@ -84,11 +109,11 @@ export async function issueOtp(parsed) {
   }
 
   try {
-    await sendOtpSms(parsed.e164, otp);
+    await id.send(otp);
   } catch (e) {
     // Delivery failed: kill the OTP so the user isn't left with an unreachable code.
     await pool.query('UPDATE otp_verifications SET expires_at = now() WHERE id = $1', [row.id]);
-    console.error('SMS delivery failed:', e.message);
+    console.error(`${id.label} delivery failed:`, e.message);
     throw new ApiError(502, 'Unable to send OTP right now. Please try again');
   }
 
@@ -100,16 +125,16 @@ export async function issueOtp(parsed) {
 }
 
 /** Verifies an OTP. Returns the user on success. */
-export async function verifyOtp(parsed, otp) {
-  const user = await findActiveUser(parsed);
+export async function verifyOtp(id, otp) {
+  const user = await findActiveUser(id);
   // Same response as an expired OTP so verify can't be used to enumerate users.
   if (!user) throw new ApiError(400, 'OTP has expired. Please request a new OTP');
 
   const { rows } = await pool.query(
     `SELECT * FROM otp_verifications
-     WHERE mobile_number = $1 AND is_verified = FALSE
+     WHERE ${id.col} = $1 AND is_verified = FALSE
      ORDER BY created_at DESC LIMIT 1`,
-    [parsed.e164],
+    [id.key],
   );
   const rec = rows[0];
   if (!rec || rec.expires_at <= new Date()) {
@@ -119,7 +144,7 @@ export async function verifyOtp(parsed, otp) {
     throw new ApiError(429, 'Too many attempts. Please request a new OTP');
   }
 
-  if (!safeEqualHex(rec.otp_hash, hashOtp(parsed.e164, otp))) {
+  if (!safeEqualHex(rec.otp_hash, hashOtp(id.key, otp))) {
     // Atomic increment; invalidate the OTP when the limit is reached.
     const { rows: upd } = await pool.query(
       `UPDATE otp_verifications

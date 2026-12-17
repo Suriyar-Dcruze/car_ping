@@ -1,5 +1,5 @@
-import React from 'react';
-import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
+import React, { useMemo } from 'react';
+import { DarkTheme, DefaultTheme, NavigationContainer, NavigatorScreenParams } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useAuth } from './auth/AuthContext';
@@ -24,19 +24,25 @@ import { ChatScreen } from './screens/ChatScreen';
 import { CallProvider } from './call/CallContext';
 import type { Vehicle } from './api/home';
 import type { Conversation } from './api/messages';
-import { colors } from './theme';
+import { colors, fonts, ForceScheme, useTheme } from './theme';
 
-// Screens paint their own flat canvas; this just keeps the gap between transitions the same grey (dark for sign-in).
-const theme = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: colors.bg, card: 'transparent', primary: colors.primaryDeep, text: colors.text, border: 'transparent' } };
-const stackOptions = { headerShown: false, animation: 'slide_from_right', fullScreenGestureEnabled: true, contentStyle: { backgroundColor: colors.bg } } as const;
+const stackOptions = { headerShown: false, animation: 'slide_from_right', fullScreenGestureEnabled: true } as const;
+// Sign-in, account setup and the camera keep the dark showroom look whatever the appearance setting.
+const darkStack = { ...stackOptions, contentStyle: { backgroundColor: colors.dark } } as const;
+
+function DarkQRScanner() {
+  return <ForceScheme scheme="dark"><QRScannerScreen /></ForceScheme>;
+}
 
 export type AuthStackParams = {
   Login: undefined;
-  VerifyOtp: { mobile: string; expiresAt: number; resendAt: number };
+  VerifyOtp: { email: string; expiresAt: number; resendAt: number };
 };
 
+export type TabParams = { Home: undefined; Messages: undefined; Calls: undefined; Shop: undefined };
+
 export type AppStackParams = {
-  Tabs: undefined;
+  Tabs: NavigatorScreenParams<TabParams> | undefined;
   VehicleDetails: { vehicle: Vehicle };
   VehicleSheet: { vehicle: Vehicle };
   ActivateQR: { code?: string } | undefined;
@@ -59,11 +65,12 @@ export type AppStackParams = {
 const AuthStack = createNativeStackNavigator<AuthStackParams>();
 const SetupStack = createNativeStackNavigator<{ CreateAccount: undefined }>();
 const AppStack = createNativeStackNavigator<AppStackParams>();
-const Tab = createBottomTabNavigator();
+const Tab = createBottomTabNavigator<TabParams>();
 
 function Tabs() {
+  const { colors: c } = useTheme();
   return (
-    <Tab.Navigator tabBar={(p) => <BottomNavigation {...p} />} screenOptions={{ headerShown: false, animation: 'shift', sceneStyle: { backgroundColor: colors.bg } }}>
+    <Tab.Navigator tabBar={(p) => <BottomNavigation {...p} />} screenOptions={{ headerShown: false, animation: 'shift', sceneStyle: { backgroundColor: c.bg } }}>
       <Tab.Screen name="Home" component={HomeScreen} />
       <Tab.Screen name="Messages" component={MessagesScreen} />
       <Tab.Screen name="Calls" component={CallsScreen} />
@@ -74,17 +81,34 @@ function Tabs() {
 
 export function RootNavigator() {
   const { status, pending, needsProfile } = useAuth();
-  if (status === 'loading') return <SplashScreen />;
+  const t = useTheme();
+  // Screens paint their own canvas; this just keeps the gap between transitions the same colour.
+  const signedIn = status === 'signedIn' && !needsProfile;
+  const bg = signedIn ? t.colors.bg : colors.dark;
+  const navTheme = useMemo(() => {
+    const base = signedIn && t.scheme === 'light' ? DefaultTheme : DarkTheme;
+    // Each weight is its own font file, so weight stays 'normal' (Android would otherwise fake-bold it).
+    const navFonts = {
+      regular: { fontFamily: fonts.regular, fontWeight: 'normal' as const },
+      medium: { fontFamily: fonts.medium, fontWeight: 'normal' as const },
+      bold: { fontFamily: fonts.semibold, fontWeight: 'normal' as const },
+      heavy: { fontFamily: fonts.bold, fontWeight: 'normal' as const },
+    };
+    return { ...base, fonts: navFonts, colors: { ...base.colors, background: bg, card: 'transparent', primary: t.colors.primaryDeep, text: t.colors.text, border: 'transparent' } };
+  }, [signedIn, t, bg]);
+  if (status === 'loading') return <ForceScheme scheme="dark"><SplashScreen /></ForceScheme>;
   return (
-    <NavigationContainer theme={theme}>
+    <NavigationContainer theme={navTheme}>
       {status === 'signedIn' && needsProfile ? (
         // New account: finish sign-up (name) before entering the app.
-        <SetupStack.Navigator screenOptions={{ ...stackOptions, contentStyle: { backgroundColor: colors.dark } }}>
+        <ForceScheme scheme="dark">
+        <SetupStack.Navigator screenOptions={darkStack}>
           <SetupStack.Screen name="CreateAccount" component={CreateAccountScreen} />
         </SetupStack.Navigator>
+        </ForceScheme>
       ) : status === 'signedIn' ? (
         <CallProvider>
-        <AppStack.Navigator screenOptions={stackOptions}>
+        <AppStack.Navigator screenOptions={{ ...stackOptions, contentStyle: { backgroundColor: bg } }}>
           <AppStack.Screen name="Tabs" component={Tabs} />
           <AppStack.Screen name="VehicleDetails" component={VehicleDetailsScreen} />
           <AppStack.Screen name="VehicleSheet" component={VehicleSheetScreen} options={{ presentation: 'containedTransparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' }, fullScreenGestureEnabled: false }} />
@@ -102,14 +126,16 @@ export function RootNavigator() {
           <AppStack.Screen name="Feedback" component={FeedbackScreen} />
           <AppStack.Screen name="Settings" component={SettingsScreen} />
           <AppStack.Screen name="Help" component={HelpScreen} />
-          <AppStack.Screen name="QRScanner" component={QRScannerScreen} options={{ presentation: 'fullScreenModal', animation: 'fade_from_bottom', fullScreenGestureEnabled: false }} />
+          <AppStack.Screen name="QRScanner" component={DarkQRScanner} options={{ presentation: 'fullScreenModal', animation: 'fade_from_bottom', fullScreenGestureEnabled: false }} />
         </AppStack.Navigator>
         </CallProvider>
       ) : (
-        <AuthStack.Navigator initialRouteName={pending ? 'VerifyOtp' : 'Login'} screenOptions={{ ...stackOptions, contentStyle: { backgroundColor: colors.dark } }}>
+        <ForceScheme scheme="dark">
+        <AuthStack.Navigator initialRouteName={pending ? 'VerifyOtp' : 'Login'} screenOptions={darkStack}>
           <AuthStack.Screen name="Login" component={LoginScreen} />
           <AuthStack.Screen name="VerifyOtp" component={OtpScreen} initialParams={pending ?? undefined} />
         </AuthStack.Navigator>
+        </ForceScheme>
       )}
     </NavigationContainer>
   );

@@ -8,12 +8,12 @@ import { Banner } from '../components/Banner';
 import { Icon } from '../components/Icon';
 import { PulseLogo, SpringUp } from '../components/WelcomeMotion';
 import { PressableScale, Reveal } from '../components/motion';
-import { colors, font, fonts, spacing } from '../theme';
+import { colors, createStyles, font, fonts, spacing } from '../theme';
 import { getProfile, updateProfile } from '../api/home';
 import { ApiError } from '../api/client';
 import { useAsync } from '../hooks/useAsync';
 import { useAuth } from '../auth/AuthContext';
-import { maskMobile } from '../utils/phone';
+import { maskEmail } from '../utils/email';
 
 const NAME = /^\p{L}[\p{L}\p{M} .'-]*$/u;
 
@@ -53,8 +53,8 @@ export function CreateAccountScreen() {
           <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} bounces={false}>
             <Reveal index={0} style={s.top}>
               <PulseLogo size={40} />
-              <PressableScale onPress={() => void signOut()} accessibilityRole="button" accessibilityLabel="Use a different number" hitSlop={8}>
-                <Text style={s.switch}>Use a different number</Text>
+              <PressableScale onPress={() => void signOut()} accessibilityRole="button" accessibilityLabel="Use a different email" hitSlop={8}>
+                <Text style={s.switch}>Use a different email</Text>
               </PressableScale>
             </Reveal>
 
@@ -62,7 +62,7 @@ export function CreateAccountScreen() {
               <Reveal index={1}>
                 <View style={s.verified}>
                   <Icon name="checkmark-circle" size={16} color={colors.accent} />
-                  <Text style={s.verifiedText}>{profile.data ? `${maskMobile(profile.data.mobile)} verified` : 'Number verified'}</Text>
+                  <Text style={s.verifiedText}>{profile.data?.email ? `${maskEmail(profile.data.email)} verified` : 'Email verified'}</Text>
                 </View>
               </Reveal>
               <Reveal index={2}>
@@ -103,7 +103,7 @@ export function CreateAccountScreen() {
   );
 }
 
-const s = StyleSheet.create({
+const s = createStyles({
   root: { flex: 1, backgroundColor: colors.dark },
   content: { flexGrow: 1, padding: spacing.lg, paddingTop: spacing.md, width: '100%', maxWidth: 480, alignSelf: 'center' },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

@@ -14,7 +14,7 @@ import { Button } from '../components/Button';
 import { Banner } from '../components/Banner';
 import { Skeleton } from '../components/LoadingState';
 import { ErrorState } from '../components/ErrorState';
-import { colors, fonts, spacing } from '../theme';
+import { fonts, makeStyles, spacing, useTheme } from '../theme';
 import { getProfile, removeAvatar, updateProfile, uploadAvatar } from '../api/home';
 import { ApiError } from '../api/client';
 import { useAsync } from '../hooks/useAsync';
@@ -36,6 +36,8 @@ function validate(f: Form): Errors {
 
 export function EditProfileScreen() {
   const nav = useNavigation();
+  const { colors } = useTheme();
+  const s = useS();
   const profile = useAsync(getProfile);
   const [form, setForm] = useState<Form>(EMPTY);
   const [errors, setErrors] = useState<Errors>({});
@@ -113,8 +115,6 @@ export function EditProfileScreen() {
     } finally { setSaving(false); }
   };
 
-  const mobile = profile.data?.mobile ?? '';
-  const national = mobile.replace(/^\+91/, '');
 
   return (
     <View style={s.root}>
@@ -132,7 +132,7 @@ export function EditProfileScreen() {
               <Pressable onPress={() => setSheet(true)} disabled={photoBusy} accessibilityRole="button" accessibilityLabel="Change profile photo">
                 <ProfileAvatar name={form.name || profile.data?.name} imageUrl={avatarUrl} size={130} />
                 {photoBusy ? <View style={s.busy}><ActivityIndicator color="#fff" /></View> : null}
-                <Glass radius={20} tone="solid" style={s.camBadge}><Icon name="camera" size={20} color={colors.ink} /></Glass>
+                <Glass radius={20} tone="solid" style={s.camBadge}><Icon name="camera" size={20} color={colors.onPrimary} /></Glass>
               </Pressable>
             </View>
             {photoError ? <View style={{ marginBottom: spacing.md, marginTop: -spacing.md }}><Banner kind="error" text={photoError} /></View> : null}
@@ -144,7 +144,8 @@ export function EditProfileScreen() {
             ) : (
               <>
                 <FormField label="Name" required value={form.name} onChangeText={set('name')} error={errors.name} autoCapitalize="words" maxLength={50} />
-                <FormField label="Mobile Number" prefix="+91" value={national} readOnlyField />
+                {profile.data?.email ? <FormField label="Email" value={profile.data.email} readOnlyField /> : null}
+                {profile.data?.mobile ? <FormField label="Mobile Number" prefix="+91" value={profile.data.mobile.replace(/^\+91/, '')} readOnlyField /> : null}
                 <FormField label="Pincode" required value={form.pincode} onChangeText={set('pincode')} error={errors.pincode} keyboardType="number-pad" inputMode="numeric" maxLength={6} />
                 <View style={s.two}>
                   <View style={{ flex: 1 }}><FormField label="State" required value={form.state} onChangeText={set('state')} error={errors.state} autoCapitalize="words" maxLength={60} /></View>
@@ -168,7 +169,7 @@ export function EditProfileScreen() {
   );
 }
 
-const s = StyleSheet.create({
+const useS = makeStyles(({ colors }) => ({
   root: { flex: 1, backgroundColor: colors.bg },
   header: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, alignItems: 'flex-start' },
   title: { marginTop: spacing.md, fontFamily: fonts.display, fontSize: 28, lineHeight: 36, color: colors.text, letterSpacing: -0.8 },
@@ -178,4 +179,4 @@ const s = StyleSheet.create({
   busy: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 65, backgroundColor: 'rgba(0,0,0,0.4)', alignItems: 'center', justifyContent: 'center' },
   camBadge: { position: 'absolute', right: 2, bottom: 2, width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   two: { flexDirection: 'row', gap: 16 },
-});
+}));

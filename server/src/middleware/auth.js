@@ -25,3 +25,13 @@ export async function requireAuth(req, _res, next) {
     next(e);
   }
 }
+
+/** Admin-only routes: a signed-in user whose email is listed in ADMIN_EMAILS. */
+export function requireAdmin(req, res, next) {
+  requireAuth(req, res, (err) => {
+    if (err) return next(err);
+    const email = (req.user.email || '').toLowerCase();
+    if (!email || !config.adminEmails.includes(email)) return next(new ApiError(403, 'This account does not have admin access'));
+    next();
+  });
+}

@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Carping Admin</title>
+  <link rel="preload" href="assets/PlusJakartaSans_700Bold.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="assets/MaterialCommunityIcons.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body>
+  <!-- The same showroom lighting as the app: warm terracotta light top-right, cobalt fill bottom-left, a sheen gliding across -->
+  <div class="ambient" aria-hidden="true"><div class="glow warm"></div><div class="glow cool"></div><div class="sheen"></div><div class="vignette"></div><div class="rim"></div></div>
+
+  <!-- Sign in: always dark, like the app. The welcome story acts out "Scan. Connect. Move on." -->
+  <main id="login" class="login" data-scheme="dark" hidden>
+    <div class="login-col">
+      <div class="brand-row reveal" style="--i:0">
+        <span class="pulse-logo"><span class="pulse-ring"></span><svg class="logo-mark" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="15" fill="#FFFFFF"/><path d="M32.4 16.9 A11 11 0 1 0 32.4 31.1" stroke="#0B1120" stroke-width="5.5" stroke-linecap="round" fill="none"/><circle cx="24" cy="24" r="3.8" fill="#0B1120"/><circle cx="36.2" cy="24" r="2.2" fill="#0B1120" opacity=".45"/></svg></span>
+        <span class="brand-name">Carping</span>
+        <span class="admin-chip">Admin</span>
+      </div>
+
+      <div class="hero">
+        <div id="story" class="story" aria-hidden="true"></div>
+        <div class="login-main">
+          <div class="copy">
+          <h1 class="headline" aria-label="Scan. Connect. Move on.">
+            <span class="step" style="--d:450ms"><i class="marker"></i><span>Scan.</span></span>
+            <span class="step" style="--d:610ms"><i class="marker"></i><span>Connect.</span></span>
+            <span class="step" style="--d:770ms"><i class="marker"></i><span>Move on.</span></span>
+          </h1>
+          <p id="loginSub" class="login-sub reveal" style="--i:6">Admin console. Sign in with your admin email to see analytics and manage users.</p>
+          </div>
+          <form id="loginForm" class="spring-up" novalidate>
+            <label id="emailWrap" class="pill-field">
+              <i class="ion" aria-hidden="true">&#xf434;</i>
+              <input id="email" type="email" autocomplete="email" required placeholder="Enter your email address" aria-label="Email address" maxlength="254">
+            </label>
+            <label id="codeWrap" class="pill-field" hidden>
+              <i class="ion" aria-hidden="true">&#xf3c7;</i>
+              <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Enter the 6-digit code" aria-label="6-digit code">
+            </label>
+            <p id="loginError" class="login-error" role="alert" hidden></p>
+            <button id="loginBtn" class="pill-btn" type="submit">Get code</button>
+            <button id="backBtn" class="text-btn" type="button" hidden>Use a different email</button>
+          </form>
+        </div>
+      </div>
+
+
+    </div>
+  </main>
+
+  <div id="shell" class="shell" hidden>
+    <aside class="side">
+      <div class="side-brand">
+        <svg class="logo-mark sm" viewBox="0 0 48 48" aria-hidden="true"><rect class="logo-tile" width="48" height="48" rx="15"/><path class="logo-c" d="M32.4 16.9 A11 11 0 1 0 32.4 31.1" stroke-width="5.5" stroke-linecap="round" fill="none"/><circle class="logo-dot" cx="24" cy="24" r="3.8"/><circle class="logo-dot" cx="36.2" cy="24" r="2.2" opacity=".45"/></svg>
+        <span class="side-name">Carping</span><span class="admin-chip">Admin</span>
+      </div>
+      <nav class="nav" aria-label="Sections">
+        <a href="#/analytics" data-tab="analytics"><i class="mdi" aria-hidden="true">&#xf0128;</i>Analytics</a>
+        <a href="#/users" data-tab="users"><i class="mdi" aria-hidden="true">&#xf000f;</i>Users</a>
+      </nav>
+      <div class="side-foot">
+        <div class="seg theme-seg" role="group" aria-label="Appearance">
+          <button type="button" data-mode="system" title="System"><i class="mdi" aria-hidden="true">&#xf050e;</i><span>Auto</span></button>
+          <button type="button" data-mode="light" title="Light"><i class="mdi" aria-hidden="true">&#xf05a8;</i><span>Light</span></button>
+          <button type="button" data-mode="dark" title="Dark"><i class="mdi" aria-hidden="true">&#xf0594;</i><span>Dark</span></button>
+        </div>
+        <div class="who"><span class="who-av mdi" aria-hidden="true">&#xf0013;</span><span id="whoEmail" class="who-email"></span></div>
+        <button id="logout" class="soft-btn" type="button"><i class="mdi" aria-hidden="true">&#xf0343;</i>Sign out</button>
+      </div>
+    </aside>
+
+    <div class="main">
+      <section id="analytics" class="page" hidden>
+        <div class="page-head">
+          <div><h1>Analytics</h1><p class="page-sub">How Carping is being used.</p></div>
+          <div class="seg range-seg" role="group" aria-label="Date range">
+            <button type="button" data-days="7">7 days</button>
+            <button type="button" data-days="30">30 days</button>
+            <button type="button" data-days="90">90 days</button>
+          </div>
+        </div>
+        <div id="tiles" class="tiles"></div>
+        <div id="charts" class="charts"></div>
+        <div class="card">
+          <h2>Users by city</h2>
+          <div id="cities" class="hbars"></div>
+        </div>
+      </section>
+
+      <section id="users" class="page" hidden>
+        <div class="page-head">
+          <div><h1>Users</h1><p class="page-sub">Everyone who has signed in to Carping.</p></div>
+          <form id="searchForm" class="search" role="search">
+            <i class="mdi" aria-hidden="true">&#xf0349;</i>
+            <input id="search" type="search" placeholder="Search name, email, mobile, city or plate" aria-label="Search users">
+          </form>
+        </div>
+        <div class="card flush">
+          <table class="table">
+            <thead><tr><th>User</th><th>Contact</th><th>City</th><th class="num">Vehicles</th><th class="num">eTags</th><th>Joined</th><th>Last login</th><th>Status</th></tr></thead>
+            <tbody id="userRows"></tbody>
+          </table>
+        </div>
+        <div class="pager"><button id="prev" class="soft-btn" type="button"><i class="mdi" aria-hidden="true">&#xf0141;</i>Previous</button><span id="pageInfo" class="muted"></span><button id="next" class="soft-btn" type="button">Next<i class="mdi" aria-hidden="true">&#xf0142;</i></button></div>
+      </section>
+
+      <section id="user" class="page" hidden></section>
+    </div>
+  </div>
+
+  <div id="tooltip" class="tooltip" role="status" hidden></div>
+  <script src="admin.js"></script>
+</body>
+</html>

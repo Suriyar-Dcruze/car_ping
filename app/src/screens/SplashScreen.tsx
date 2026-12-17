@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ambient } from '../components/Ambient';
-import { colors } from '../theme';
+import { colors, createStyles } from '../theme';
 import { BrandName, LogoMark } from '../components/Logo';
 
 /** Logo mark springs in, then breathes softly while the app restores the session. */
@@ -30,7 +30,7 @@ export function SplashScreen() {
     </View>
   );
 }
-const s = StyleSheet.create({
+const s = createStyles({
   root: { flex: 1, backgroundColor: colors.dark, alignItems: 'center', justifyContent: 'center' },
   name: { marginTop: 24, alignItems: 'center' },
 });

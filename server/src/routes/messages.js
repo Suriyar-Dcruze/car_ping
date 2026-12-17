@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
+import { saveChatImage, sniffImage, MAX_BYTES } from '../services/avatar.js';
 import rateLimit from 'express-rate-limit';
 import { config } from '../config.js';
 import { ApiError } from '../utils/errors.js';
@@ -26,20 +27,20 @@ const toConversation = (r, me) => {
     vehicle: { id: r.vehicle_id ? String(r.vehicle_id) : null, registrationNumber: r.registration },
     role: owner ? 'owner' : 'starter',
     peerLabel: owner ? maskName(r.starter_name) ?? 'A Carping user' : maskName(r.owner_name) ?? 'Vehicle owner',
-    lastMessage: r.last_body == null ? null : { body: r.last_body, fromMe: String(r.last_sender) === String(me), at: r.last_at },
+    lastMessage: r.last_body == null ? null : { body: r.last_body || (r.last_image ? '📷 Photo' : ''), fromMe: String(r.last_sender) === String(me), at: r.last_at },
     unread: Number(r.unread ?? 0),
   };
 };
-const toMessage = (m, me) => ({ id: String(m.id), body: m.body, fromMe: String(m.sender_id) === String(me), at: m.created_at, read: !!m.read_at });
+const toMessage = (m, me) => ({ id: String(m.id), body: m.body, image: m.image_path ?? null, fromMe: String(m.sender_id) === String(me), at: m.created_at, read: !!m.read_at });
 
 const CONVERSATION_SQL = `
   SELECT c.*, o.name AS owner_name, st.name AS starter_name,
-         lm.body AS last_body, lm.sender_id AS last_sender, lm.created_at AS last_at,
+         lm.body AS last_body, lm.image_path AS last_image, lm.sender_id AS last_sender, lm.created_at AS last_at,
          (SELECT count(*) FROM messages m WHERE m.conversation_id = c.id AND m.sender_id <> $1 AND m.read_at IS NULL) AS unread
   FROM conversations c
   JOIN users o ON o.id = c.owner_id
   JOIN users st ON st.id = c.starter_id
-  LEFT JOIN LATERAL (SELECT body, sender_id, created_at FROM messages m WHERE m.conversation_id = c.id ORDER BY m.id DESC LIMIT 1) lm ON TRUE`;
+  LEFT JOIN LATERAL (SELECT body, image_path, sender_id, created_at FROM messages m WHERE m.conversation_id = c.id ORDER BY m.id DESC LIMIT 1) lm ON TRUE`;
 
 /** Loads a conversation the user takes part in; anyone else gets a 404 (no hint that it exists). */
 async function participantConversation(id, me) {
@@ -142,35 +143,54 @@ const sendLimiter = rateLimit({
   handler: (_req, res) => res.status(429).json({ success: false, message: 'You are sending messages too quickly. Please wait a moment' }),
 });
 
+/** Stores a message (text and/or photo), pushes it live to both sides and leaves a notification if the other is away. */
+async function deliver(c, me, body, imagePath) {
+  const other = String(c.owner_id) === String(me) ? c.starter_id : c.owner_id;
+  const { rows } = await pool.query(
+    'INSERT INTO messages (conversation_id, sender_id, body, image_path) VALUES ($1, $2, $3, $4) RETURNING *', [c.id, me, body, imagePath]);
+  await pool.query('UPDATE conversations SET last_message_at = now() WHERE id = $1', [c.id]);
+  const m = rows[0];
+
+  // Live to both sides (the sender's other devices too); each gets fromMe from their own point of view.
+  emitToUser(me, 'message:new', { conversationId: String(c.id), message: toMessage(m, me) });
+  emitToUser(other, 'message:new', { conversationId: String(c.id), message: toMessage(m, other) });
+
+  // App closed: leave one notification per unread streak so a chatty sender can't flood the bell.
+  if (!(await isUserOnline(other))) {
+    const { rows: un } = await pool.query(
+      'SELECT count(*) AS n FROM messages WHERE conversation_id = $1 AND sender_id = $2 AND read_at IS NULL', [c.id, me]);
+    if (Number(un[0].n) === 1) {
+      const from = String(c.owner_id) === String(me) ? 'The vehicle owner' : 'Someone';
+      await notify(other, 'notification', `New message about ${c.registration}`, `${from} sent you ${imagePath ? 'a photo' : 'a message'} on Carping.`);
+    }
+  }
+  return toMessage(m, me);
+}
+
 router.post('/:id/messages', sendLimiter, async (req, res, next) => {
   try {
     const body = typeof req.body?.body === 'string' ? req.body.body.replace(/\r\n/g, '\n').trim() : '';
     if (!body) throw new ApiError(400, 'Please type a message');
     if (body.length > 1000) throw new ApiError(400, 'Messages can be up to 1000 characters');
     const c = await participantConversation(req.params.id, req.user.id);
-    const me = req.user.id;
-    const other = String(c.owner_id) === String(me) ? c.starter_id : c.owner_id;
-
-    const { rows } = await pool.query(
-      'INSERT INTO messages (conversation_id, sender_id, body) VALUES ($1, $2, $3) RETURNING *', [c.id, me, body]);
-    await pool.query('UPDATE conversations SET last_message_at = now() WHERE id = $1', [c.id]);
-    const m = rows[0];
-
-    // Live to both sides (the sender's other devices too); each gets fromMe from their own point of view.
-    emitToUser(me, 'message:new', { conversationId: String(c.id), message: toMessage(m, me) });
-    emitToUser(other, 'message:new', { conversationId: String(c.id), message: toMessage(m, other) });
-
-    // App closed: leave one notification per unread streak so a chatty sender can't flood the bell.
-    if (!(await isUserOnline(other))) {
-      const { rows: un } = await pool.query(
-        'SELECT count(*) AS n FROM messages WHERE conversation_id = $1 AND sender_id = $2 AND read_at IS NULL', [c.id, me]);
-      if (Number(un[0].n) === 1) {
-        const from = String(c.owner_id) === String(me) ? 'The vehicle owner' : 'Someone';
-        await notify(other, 'notification', `New message about ${c.registration}`, `${from} sent you a message on Carping.`);
-      }
-    }
-    res.json({ success: true, message: toMessage(m, me) });
+    res.json({ success: true, message: await deliver(c, req.user.id, body, null) });
   } catch (e) { next(e); }
+});
+
+// A photo: raw image bytes in the body (type checked from the bytes), max 5 MB.
+router.put('/:id/images', sendLimiter, express.raw({ type: () => true, limit: MAX_BYTES }), async (req, res, next) => {
+  try {
+    const c = await participantConversation(req.params.id, req.user.id);
+    const buf = req.body;
+    if (!Buffer.isBuffer(buf) || buf.length === 0) throw new ApiError(400, 'Please choose a photo');
+    const ext = sniffImage(buf);
+    if (!ext) throw new ApiError(400, 'Only JPG, PNG or WebP photos can be sent');
+    const path = await saveChatImage(buf, ext);
+    res.json({ success: true, message: await deliver(c, req.user.id, '', path) });
+  } catch (e) {
+    if (e.type === 'entity.too.large') return next(new ApiError(413, 'Photo is too large (max 5 MB)'));
+    next(e);
+  }
 });
 
 export default router;

@@ -1,23 +1,26 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, StyleSheet, TextInput, View } from 'react-native';
 import { Icon } from './Icon';
-import { colors, font } from '../theme';
+import { fonts, makeStyles, useTheme } from '../theme';
 import { normalizeVehicleNumber } from '../utils/vehicle';
 
 type Props = { value: string; onChange: (v: string) => void; onSubmit: () => void; loading?: boolean; hasError?: boolean };
 
+/** Card-style search field set in the mono face, like a number plate; the border turns cobalt while focused. */
 export function VehicleSearchBar({ value, onChange, onSubmit, loading, hasError }: Props) {
+  const { colors } = useTheme();
+  const s = useS();
   const [focused, setFocused] = useState(false);
   return (
     <View style={[s.wrap, focused && s.focus, hasError && s.err]}>
-      <Icon name="search-outline" size={22} color={colors.muted} />
+      <Icon name="search" size={18} color={colors.link} />
       <TextInput
-        style={s.input}
+        style={[s.input, !value && s.placeholder]}
         value={value}
         onChangeText={(t) => onChange(normalizeVehicleNumber(t).slice(0, 12))}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
-        placeholder="Search Vehicle Number"
+        placeholder="SEARCH VEHICLE NUMBER"
         placeholderTextColor={colors.muted}
         autoCapitalize="characters"
         autoCorrect={false}
@@ -30,12 +33,14 @@ export function VehicleSearchBar({ value, onChange, onSubmit, loading, hasError 
     </View>
   );
 }
-const s = StyleSheet.create({
+
+const useS = makeStyles(({ colors, glass }) => ({
   wrap: {
-    flexDirection: 'row', alignItems: 'center', gap: 12, height: 58, paddingHorizontal: 20, borderRadius: 30,
-    backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border,
+    flexDirection: 'row', alignItems: 'center', gap: 12, height: 52, paddingHorizontal: 16, borderRadius: 16,
+    backgroundColor: glass.fill, borderWidth: StyleSheet.hairlineWidth, borderColor: glass.border,
   },
-  focus: { borderColor: colors.accent, borderWidth: 1 },
-  err: { shadowColor: colors.error, shadowOpacity: 0.45, shadowRadius: 14, shadowOffset: { width: 0, height: 0 } },
-  input: { flex: 1, fontSize: font.body + 1, color: colors.text, height: '100%' },
-});
+  focus: { borderColor: colors.link, borderWidth: 1 },
+  err: { borderColor: colors.error, borderWidth: 1 },
+  input: { flex: 1, height: '100%', fontFamily: fonts.monoBold, fontSize: 16, letterSpacing: 1.2, color: colors.text },
+  placeholder: { fontFamily: fonts.mono, fontSize: 13, letterSpacing: 1 },
+}));

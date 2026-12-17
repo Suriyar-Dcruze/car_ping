@@ -1,30 +1,29 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ActivityIndicator, Alert, FlatList, Image, Keyboard, KeyboardAvoidingView, Linking, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
-import Svg, { Path } from 'react-native-svg';
 import { Icon } from '../components/Icon';
 import { IconButton } from '../components/IconButton';
-import { Backdrop } from '../components/Backdrop';
 import { Banner } from '../components/Banner';
+import { PhotoSourceSheet } from '../components/PhotoSourceSheet';
+import { PersonAvatar } from '../components/PersonAvatar';
 import { Skeleton } from '../components/LoadingState';
 import { ErrorState } from '../components/ErrorState';
 import { PressableScale, Reveal } from '../components/motion';
-import { colors, fonts, spacing } from '../theme';
-import { ApiError } from '../api/client';
+import { fonts, makeStyles, spacing, useTheme } from '../theme';
+import { ApiError, assetUrl } from '../api/client';
 import { onEvent } from '../api/socket';
 import {
-  ChatMessage, getConversation, getMessages, markConversationRead, MessageNewEvent, MessageReadEvent, sendMessage,
+  ChatMessage, getConversation, getMessages, markConversationRead, MessageNewEvent, MessageReadEvent, sendImage, sendMessage,
 } from '../api/messages';
 import { useCall } from '../call/CallContext';
 import type { AppStackParams } from '../navigation';
 
-type Item = ChatMessage & { pending?: 'sending' | 'failed' };
+// localUri: the picked photo, shown (and re-sent on retry) until the server copy arrives.
+type Item = ChatMessage & { pending?: 'sending' | 'failed'; localUri?: string };
 
 const MAX = 1000;
-// iMessage dark palette: blue for what you send, graphite for what you receive.
-const BLUE = '#0A84FF';
-const GREY = '#26262A';
 const GROUP_MS = 2 * 60_000; // bubbles closer than this from the same person stack as one group
 const STAMP_MS = 15 * 60_000; // a centred time stamp after a gap this long
 
@@ -54,54 +53,46 @@ const stamp = (iso: string) => {
     : d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
   return { day, time: clock(d) };
 };
-/** Initials from a masked label ("J*** D**" -> "JD"); falls back to a person glyph. */
-const initials = (label: string) => label.split(/\s+/).map((w) => w[0]).filter((c) => c && /\p{L}/u.test(c)).slice(0, 2).join('').toUpperCase();
 
 /** Adds a live message, skipping ones we already have and swapping it in for our own still-sending copy. */
 function merge(list: Item[], m: ChatMessage): Item[] {
   if (list.some((x) => x.id === m.id)) return list;
   if (m.fromMe) {
-    const i = list.findIndex((x) => x.pending === 'sending' && x.body === m.body);
+    const i = list.findIndex((x) => x.pending === 'sending' && (m.image ? !!x.localUri : !x.localUri && x.body === m.body));
     if (i >= 0) return [...list.slice(0, i), m, ...list.slice(i + 1)];
   }
   return [...list, m];
 }
 
-/** The little curl on the last bubble of a group; drawn for the right side and mirrored for the left. */
-function Tail({ mine }: { mine: boolean }) {
-  return (
-    <Svg width={20} height={20} viewBox="0 0 20 20" style={[s.tail, mine ? { right: -5 } : { left: -5, transform: [{ scaleX: -1 }] }]} pointerEvents="none">
-      <Path d="M0 0 H14 V9 C14 14 16 17.5 20 20 C15.5 20.4 11.5 19.2 9 17 C6.5 19 3.5 20 0 20 Z" fill={mine ? BLUE : GREY} />
-    </Svg>
-  );
-}
-
 type Row = { m: Item; stamp: boolean; first: boolean; last: boolean; status: string | null };
 
-function Bubble({ row, onRetry }: { row: Row; onRetry: () => void }) {
+function Bubble({ row, onRetry, onOpenImage }: { row: Row; onRetry: () => void; onOpenImage: (uri: string) => void }) {
+  const { colors } = useTheme();
+  const s = useS();
   const { m } = row;
   const mine = m.fromMe;
   const failed = m.pending === 'failed';
   const st = row.stamp ? stamp(m.at) : null;
-  // Inside a group the corners facing the sender's side tighten, like iMessage.
+  const photo = m.localUri ?? assetUrl(m.image);
+  // Inside a group the corners facing the sender's side tighten.
   const corners = mine
-    ? { borderTopRightRadius: row.first ? 18 : 6, borderBottomRightRadius: row.last ? 18 : 6 }
-    : { borderTopLeftRadius: row.first ? 18 : 6, borderBottomLeftRadius: row.last ? 18 : 6 };
+    ? { borderTopRightRadius: row.first ? 20 : 6, borderBottomRightRadius: row.last ? 20 : 6 }
+    : { borderTopLeftRadius: row.first ? 20 : 6, borderBottomLeftRadius: row.last ? 20 : 6 };
   return (
     <View style={{ marginTop: row.first ? 10 : 2 }}>
       {st ? (
-        <Text style={s.stamp}><Text style={s.stampDay}>{st.day}</Text> {st.time}</Text>
+        <Text style={s.stamp}>{st.day} {st.time}</Text>
       ) : null}
       <View style={[s.bubbleRow, mine ? s.rowMine : s.rowTheirs]}>
-        <PressableScale disabled={!failed} onPress={onRetry} scaleTo={0.97} haptic={failed}
-          accessibilityRole={failed ? 'button' : undefined}
-          accessibilityLabel={`${mine ? 'You' : 'They'} said: ${m.body}. ${clock(new Date(m.at))}${failed ? '. Not delivered, tap to retry' : ''}`}
+        <PressableScale disabled={!failed && !photo} onPress={failed ? onRetry : () => photo && onOpenImage(photo)} scaleTo={0.97} haptic={failed}
+          accessibilityRole={failed || photo ? 'button' : undefined}
+          accessibilityLabel={`${mine ? 'You' : 'They'} ${photo ? 'sent a photo' : `said: ${m.body}`}. ${clock(new Date(m.at))}${failed ? '. Not delivered, tap to retry' : photo ? '. Tap to view' : ''}`}
           wrapStyle={s.bubbleWrap}
           style={[m.pending === 'sending' && { opacity: 0.6 }]}>
-          {/* Tail first so the bubble (and its text) paints over it */}
-          {row.last ? <Tail mine={mine} /> : null}
-          <View style={[s.bubble, { backgroundColor: mine ? BLUE : GREY }, corners]}>
-            <Text style={s.text} selectable>{m.body}</Text>
+          <View style={[s.bubble, mine ? s.mine : s.theirs, corners, photo && s.photoBubble]}>
+            {photo ? <Image source={{ uri: photo }} style={[s.photo, corners]} resizeMode="cover" /> : null}
+            {m.body ? <Text style={[s.text, mine && s.textMine, photo && s.caption]} selectable>{m.body}</Text> : null}
+            {m.pending === 'sending' && photo ? <ActivityIndicator color="#fff" style={s.photoSpin} /> : null}
           </View>
         </PressableScale>
         {failed ? <Icon name="alert-circle" size={22} color={colors.error} style={{ marginLeft: 8 }} /> : null}
@@ -112,12 +103,15 @@ function Bubble({ row, onRetry }: { row: Row; onRetry: () => void }) {
 }
 
 /**
- * Private chat about one vehicle: Carping header on the ambient canvas, iMessage-style grouped bubbles with tails,
- * time stamps between bursts, Delivered/Read under your latest message and a pill composer.
+ * Private chat about one vehicle ("Conversation"): a white header bar with the person, plate and call button; grouped
+ * bubbles (cobalt for yours, white cards for theirs), time stamps between bursts, Delivered/Read under your latest
+ * message, and a white composer tray with always-on quick replies, a + for photos, a pill input and a cobalt send button.
  * Messages arrive live over socket.io; ours show straight away and can be retried if they fail.
  */
 export function ChatScreen() {
   const nav = useNavigation();
+  const { colors } = useTheme();
+  const s = useS();
   const insets = useSafeAreaInsets();
   const { conversation: initial } = useRoute<RouteProp<AppStackParams, 'Chat'>>().params;
   const cid = initial.id;
@@ -130,7 +124,8 @@ export function ChatScreen() {
   const [text, setText] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
   const [calling, setCalling] = useState(false);
-  const [showQuick, setShowQuick] = useState(false);
+  const [photoSheet, setPhotoSheet] = useState(false);
+  const [viewer, setViewer] = useState<string | null>(null);
   const [keyboard, setKeyboard] = useState(false);
   const [webInputH, setWebInputH] = useState<number | null>(null);
   const { startCall } = useCall();
@@ -189,7 +184,6 @@ export function ChatScreen() {
     if (!body) return;
     const localId = retryId ?? tempId();
     setNotice(null);
-    setShowQuick(false);
     if (retryId) setItems((prev) => prev.map((m) => (m.id === retryId ? { ...m, pending: 'sending' } : m)));
     else {
       setItems((prev) => [...prev, { id: localId, body, fromMe: true, at: new Date().toISOString(), read: false, pending: 'sending' }]);
@@ -202,6 +196,42 @@ export function ChatScreen() {
     } catch (e) {
       setItems((prev) => prev.map((x) => (x.id === localId ? { ...x, pending: 'failed' } : x)));
       setNotice(asError(e).message);
+    }
+  };
+
+  // Photos show straight away from the local file; retry re-uploads the same file.
+  const sendPhoto = async (uri: string, retryId?: string) => {
+    const localId = retryId ?? tempId();
+    setNotice(null);
+    if (retryId) setItems((prev) => prev.map((m) => (m.id === retryId ? { ...m, pending: 'sending' } : m)));
+    else setItems((prev) => [...prev, { id: localId, body: '', image: null, localUri: uri, fromMe: true, at: new Date().toISOString(), read: false, pending: 'sending' }]);
+    try {
+      const m = await sendImage(cid, uri);
+      setItems((prev) => (prev.some((x) => x.id === m.id) ? prev.filter((x) => x.id !== localId) : prev.map((x) => (x.id === localId ? m : x))));
+    } catch (e) {
+      setItems((prev) => prev.map((x) => (x.id === localId ? { ...x, pending: 'failed' } : x)));
+      setNotice(asError(e).message);
+    }
+  };
+
+  const pickPhoto = async (source: 'camera' | 'library') => {
+    setNotice(null);
+    try {
+      const perm = source === 'camera' ? await ImagePicker.requestCameraPermissionsAsync()
+        : WEB ? { granted: true } : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        const what = source === 'camera' ? 'camera' : 'photos';
+        setNotice(`Permission to access your ${what} was denied.`);
+        if (!WEB) Alert.alert('Permission needed', `Please allow access to your ${what} in Settings.`, [
+          { text: 'Cancel', style: 'cancel' }, { text: 'Open Settings', onPress: () => Linking.openSettings() },
+        ]);
+        return;
+      }
+      const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.7 };
+      const r = source === 'camera' ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
+      if (!r.canceled && r.assets?.[0]) void sendPhoto(r.assets[0].uri);
+    } catch {
+      setNotice('Could not use that photo. Please try again.');
     }
   };
 
@@ -234,33 +264,29 @@ export function ChatScreen() {
 
   const canCall = conv.role === 'starter' && !!conv.vehicle.id;
   const trimmed = text.trim();
-  const ini = initials(conv.peerLabel);
-  // Suggestions open with "+", and show by themselves while a new thread is still empty.
-  const quickOpen = !loading && !trimmed && (showQuick || (!items.length && !error));
+  // Quick replies stay above the composer the whole time.
+  const quickOpen = !loading;
 
   return (
-    <View style={s.root}>
-      <Backdrop />
-      <SafeAreaView style={{ flex: 1 }} edges={['top', 'left', 'right']}>
+    <View style={[s.root, { paddingLeft: insets.left, paddingRight: insets.right }]}>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
-          {/* Header in the app's own style: glass back button, white initials disc, display-font name with plate chip, white call button */}
-          <View style={s.head}>
-            <IconButton icon="chevron-back" label="Go back" onPress={() => nav.goBack()} />
+          <View style={[s.head, { paddingTop: insets.top + 10 }]}>
+            <PressableScale onPress={() => nav.goBack()} hitSlop={8} scaleTo={0.9} accessibilityRole="button" accessibilityLabel="Go back" style={s.back}>
+              <Icon name="arrow-back" size={18} color={colors.text} />
+            </PressableScale>
             <View style={s.contact} accessibilityRole="header" accessibilityLabel={`${conv.peerLabel}, ${conv.vehicle.registrationNumber}`}>
-              <View style={s.avatar}>
-                {ini ? <Text style={s.avatarText}>{ini}</Text> : <Icon name="person" size={22} color={colors.ink} />}
-              </View>
+              <PersonAvatar seed={conv.role === 'starter' ? `owner-${conv.vehicle.registrationNumber}` : `chat-${cid}`} size={42} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={s.name} numberOfLines={1}>{conv.peerLabel}</Text>
                 <View style={s.subRow}>
                   <View style={s.plate}><Text style={s.plateText}>{conv.vehicle.registrationNumber}</Text></View>
-                  <Text style={s.sub} numberOfLines={1}>{conv.role === 'owner' ? 'About your vehicle' : 'Vehicle owner'}</Text>
+                  <Text style={s.sub} numberOfLines={1}>· {conv.role === 'owner' ? 'About your vehicle' : 'Vehicle owner'}</Text>
                 </View>
               </View>
             </View>
             {canCall ? (
-              calling ? <View style={s.callSpin}><ActivityIndicator color={colors.ink} /></View>
-                : <IconButton icon="call" label="Call the owner privately" tone="dark" onPress={call} />
+              calling ? <View style={s.callSpin}><ActivityIndicator color={colors.onPrimary} /></View>
+                : <IconButton icon="call" label="Call the owner privately" tone="dark" onPress={call} size={40} iconSize={18} />
             ) : null}
           </View>
 
@@ -287,14 +313,22 @@ export function ChatScreen() {
                 inverted
                 data={rows}
                 keyExtractor={(r) => r.m.id}
-                renderItem={({ item }) => <Bubble row={item} onRetry={() => void send(item.m.body, item.m.id)} />}
+                renderItem={({ item }) => (
+                  <Bubble row={item} onOpenImage={setViewer}
+                    onRetry={() => void (item.m.localUri ? sendPhoto(item.m.localUri, item.m.id) : send(item.m.body, item.m.id))} />
+                )}
                 contentContainerStyle={s.list}
                 onEndReached={loadOlder}
                 onEndReachedThreshold={0.3}
                 ListFooterComponent={
                   <View>
                     {loadingMore ? <ActivityIndicator color={colors.muted} style={{ marginVertical: 12 }} /> : null}
-                    {!hasMore ? <Text style={s.privacy}><Icon name="lock-closed" size={11} color={colors.muted} /> Private chat · numbers stay hidden</Text> : null}
+                    {!hasMore ? (
+                      <View style={s.privacy}>
+                        <Icon name="lock-closed-outline" size={11} color={colors.muted} />
+                        <Text style={s.privacyText}>Private chat · numbers stay hidden</Text>
+                      </View>
+                    ) : null}
                   </View>
                 }
                 keyboardShouldPersistTaps="handled"
@@ -306,6 +340,7 @@ export function ChatScreen() {
 
           {notice ? <View style={s.notice}><Banner kind="error" text={notice} /></View> : null}
 
+          <View style={[s.tray, { paddingBottom: keyboard ? 8 : Math.max(insets.bottom, 8) }]}>
           {quickOpen ? (
             // flexGrow 0: a horizontal ScrollView otherwise stretches and pushes the thread up.
             <ScrollView horizontal style={s.quickBar} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={s.quick}>
@@ -317,10 +352,10 @@ export function ChatScreen() {
             </ScrollView>
           ) : null}
 
-          <View style={[s.composer, { paddingBottom: keyboard ? 8 : Math.max(insets.bottom, 8) }]}>
-            <PressableScale onPress={() => setShowQuick((v) => !v)} scaleTo={0.9} accessibilityRole="button"
-              accessibilityLabel={quickOpen ? 'Hide quick replies' : 'Show quick replies'} style={s.plus}>
-              <Icon name={quickOpen ? 'close' : 'add'} size={22} color="rgba(255,255,255,0.75)" />
+          <View style={s.composer}>
+            <PressableScale onPress={() => { Keyboard.dismiss(); setPhotoSheet(true); }} scaleTo={0.9} accessibilityRole="button"
+              accessibilityLabel="Attach a photo" style={s.plus}>
+              <Icon name="add" size={20} color={colors.text} />
             </PressableScale>
             <View style={s.inputWrap}>
               <TextInput
@@ -329,73 +364,94 @@ export function ChatScreen() {
                 onChangeText={(t) => { setText(t.slice(0, MAX)); if (!t) setWebInputH(null); }}
                 onContentSizeChange={WEB ? (e) => setWebInputH(Math.min(e.nativeEvent.contentSize.height, 112)) : undefined}
                 placeholder="Message"
-                placeholderTextColor="rgba(235,235,245,0.3)"
+                placeholderTextColor={colors.muted}
                 multiline
                 maxLength={MAX}
                 {...WEB_ONE_ROW}
                 accessibilityLabel="Message"
               />
-              {trimmed ? (
-                <PressableScale onPress={() => void send(text)} scaleTo={0.88} accessibilityRole="button" accessibilityLabel="Send message" style={s.send}>
-                  <Icon name="arrow-up" size={18} color="#FFFFFF" />
-                </PressableScale>
-              ) : null}
+              <PressableScale onPress={() => void send(text)} disabled={!trimmed} haptic={!!trimmed} scaleTo={0.88} accessibilityRole="button"
+                accessibilityLabel="Send message" accessibilityState={{ disabled: !trimmed }} style={[s.send, !trimmed && { opacity: 0.35 }]}>
+                <Icon name="arrow-up" size={17} color={colors.onPrimary} />
+              </PressableScale>
             </View>
           </View>
           {text.length > MAX - 100 ? <Text style={s.count}>{MAX - text.length} characters left</Text> : null}
+          </View>
         </KeyboardAvoidingView>
-      </SafeAreaView>
+
+        <PhotoSourceSheet title="Send a photo" visible={photoSheet} onClose={() => setPhotoSheet(false)}
+          onCamera={() => void pickPhoto('camera')} onLibrary={() => void pickPhoto('library')} />
+
+        <Modal visible={!!viewer} transparent animationType="fade" onRequestClose={() => setViewer(null)} statusBarTranslucent>
+          <View style={s.viewer}>
+            {viewer ? <Image source={{ uri: viewer }} style={s.viewerImg} resizeMode="contain" accessibilityLabel="Photo" /> : null}
+            <PressableScale onPress={() => setViewer(null)} scaleTo={0.9} accessibilityRole="button" accessibilityLabel="Close photo"
+              style={[s.viewerClose, { top: insets.top + 12 }]}>
+              <Icon name="close" size={22} color="#fff" />
+            </PressableScale>
+          </View>
+        </Modal>
     </View>
   );
 }
 
-const s = StyleSheet.create({
+const useS = makeStyles(({ colors, glass }) => ({
   root: { flex: 1, backgroundColor: colors.bg },
   head: {
-    flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: spacing.md, paddingTop: spacing.sm, paddingBottom: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border,
+    flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: spacing.md, paddingBottom: 12,
+    backgroundColor: colors.sheet, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border,
   },
+  back: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.tile, alignItems: 'center', justifyContent: 'center' },
   contact: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 0 },
-  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
-  avatarText: { fontFamily: fonts.display, color: colors.ink, fontSize: 15, letterSpacing: -0.3 },
-  name: { fontFamily: fonts.display, fontSize: 17, lineHeight: 23, color: colors.text, letterSpacing: -0.4 },
+  name: { fontSize: 16.5, fontWeight: '700', color: colors.text, letterSpacing: -0.2 },
   subRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 },
-  plate: {
-    paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, backgroundColor: 'rgba(212,180,131,0.14)',
-    borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(212,180,131,0.45)',
-  },
-  plateText: { color: colors.accent, fontSize: 11, fontWeight: '700', letterSpacing: 0.8 },
+  plate: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, backgroundColor: colors.tile, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  plateText: { fontFamily: fonts.monoBold, color: colors.text, fontSize: 11, letterSpacing: 0.6 },
   sub: { color: colors.muted, fontSize: 12, flexShrink: 1 },
-  callSpin: { width: 46, height: 46, borderRadius: 23, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
+  callSpin: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
   thread: { flex: 1 },
   skeletons: { flex: 1, padding: spacing.md, gap: 10, justifyContent: 'flex-end' },
   list: { paddingHorizontal: 14, paddingTop: 8, paddingBottom: 12 },
-  privacy: { alignSelf: 'center', textAlign: 'center', color: colors.muted, fontSize: 11.5, marginTop: 12, marginBottom: 4 },
-  stamp: { alignSelf: 'center', color: 'rgba(235,235,245,0.6)', fontSize: 11.5, marginTop: 8, marginBottom: 8 },
-  stampDay: { fontWeight: '600' },
+  privacy: {
+    flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'center', marginTop: 12, marginBottom: 4,
+    paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, backgroundColor: glass.fill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border,
+  },
+  privacyText: { color: colors.muted, fontSize: 11.5 },
+  stamp: { alignSelf: 'center', color: colors.link, fontSize: 11.5, fontWeight: '500', marginTop: 12, marginBottom: 10 },
   bubbleRow: { flexDirection: 'row', alignItems: 'center' },
   rowMine: { justifyContent: 'flex-end' },
   rowTheirs: { justifyContent: 'flex-start' },
-  bubbleWrap: { maxWidth: '76%' },
-  bubble: { minWidth: 36, paddingHorizontal: 13, paddingVertical: 8, borderRadius: 18 },
-  tail: { position: 'absolute', bottom: 0 },
-  text: { color: '#FFFFFF', fontSize: 16.5, lineHeight: 22 },
-  status: { alignSelf: 'flex-end', marginTop: 3, marginRight: 2, fontSize: 11.5, fontWeight: '500', color: 'rgba(235,235,245,0.6)' },
+  bubbleWrap: { maxWidth: '78%' },
+  bubble: { minWidth: 36, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20 },
+  mine: { backgroundColor: colors.primary },
+  theirs: { backgroundColor: glass.fill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  text: { color: colors.text, fontSize: 15.5, lineHeight: 21 },
+  textMine: { color: colors.onPrimary },
+  photoBubble: { paddingHorizontal: 3, paddingVertical: 3, overflow: 'hidden' },
+  photo: { width: 220, height: 220, backgroundColor: colors.tile, borderRadius: 17 },
+  caption: { paddingHorizontal: 11, paddingTop: 7, paddingBottom: 6 },
+  photoSpin: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  viewer: { flex: 1, backgroundColor: 'rgba(0,0,0,0.94)', alignItems: 'center', justifyContent: 'center' },
+  viewerImg: { width: '100%', height: '80%' },
+  viewerClose: { position: 'absolute', right: 16, width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' },
+  status: { alignSelf: 'flex-end', marginTop: 4, marginRight: 4, fontSize: 11.5, fontWeight: '600', color: colors.link },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: spacing.xl },
   emptyText: { fontSize: 13.5, lineHeight: 19, color: colors.muted, textAlign: 'center' },
   notice: { paddingHorizontal: spacing.md, paddingBottom: 8 },
+  tray: { backgroundColor: colors.sheet, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: 10 },
   quickBar: { flexGrow: 0, flexShrink: 0 },
-  quick: { gap: 8, paddingHorizontal: 12, paddingBottom: 8 },
-  chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18, borderWidth: 1, borderColor: 'rgba(10,132,255,0.6)' },
-  chipText: { color: BLUE, fontSize: 14, fontWeight: '500' },
-  composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 10, paddingTop: 6 },
-  plus: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(118,118,128,0.24)', alignItems: 'center', justifyContent: 'center' },
+  quick: { gap: 8, paddingHorizontal: 12, paddingBottom: 10 },
+  chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: colors.tile, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  chipText: { color: colors.text, fontSize: 13 },
+  composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 12 },
+  plus: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.tile, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   inputWrap: {
-    flex: 1, flexDirection: 'row', alignItems: 'flex-end', minHeight: 36, maxHeight: 130, borderRadius: 18,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(235,235,245,0.3)', paddingLeft: 14, paddingRight: 4,
+    flex: 1, flexDirection: 'row', alignItems: 'flex-end', minHeight: 38, maxHeight: 130, borderRadius: 19,
+    backgroundColor: colors.tile, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingLeft: 14, paddingRight: 4,
   },
-  input: { flex: 1, color: '#FFFFFF', fontSize: 16.5, lineHeight: 21, paddingTop: Platform.OS === 'ios' ? 8 : 6, paddingBottom: Platform.OS === 'ios' ? 8 : 6, maxHeight: 128 },
+  input: { flex: 1, color: colors.text, fontSize: 15.5, lineHeight: 21, paddingTop: Platform.OS === 'ios' ? 9 : 7, paddingBottom: Platform.OS === 'ios' ? 9 : 7, maxHeight: 128 },
   inputWeb: { outlineStyle: 'none' } as object,
-  send: { width: 28, height: 28, borderRadius: 14, backgroundColor: BLUE, alignItems: 'center', justifyContent: 'center', marginBottom: 3.5, marginLeft: 6 },
-  count: { textAlign: 'right', paddingHorizontal: 16, paddingBottom: 4, fontSize: 11, color: colors.muted },
-});
+  send: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', marginBottom: 4, marginLeft: 6 },
+  count: { textAlign: 'right', paddingHorizontal: 16, paddingTop: 4, fontSize: 11, color: colors.muted },
+}));

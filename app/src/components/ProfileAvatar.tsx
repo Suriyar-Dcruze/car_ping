@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
-import { colors } from '../theme';
+import { makeStyles } from '../theme';
 import { assetUrl } from '../api/client';
 
-/** Shows the user's photo when set, else a sky-blue circle with their first initial. */
+/** Shows the user's photo when set, else a primary circle with their first initial. */
 export function ProfileAvatar({ name, imageUrl, size = 60 }: { name?: string | null; imageUrl?: string | null; size?: number }) {
+  const s = useS();
   const [failed, setFailed] = useState(false);
   const uri = assetUrl(imageUrl);
   const letter = (name?.trim()[0] ?? '').toUpperCase() || 'C';
@@ -19,7 +20,7 @@ export function ProfileAvatar({ name, imageUrl, size = 60 }: { name?: string | n
     </View>
   );
 }
-const s = StyleSheet.create({
-  c: { backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: 2.5, borderColor: 'rgba(255,255,255,0.18)', shadowColor: '#000000', shadowOpacity: 0.35, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
+const useS = makeStyles(({ colors, glass }) => ({
+  c: { backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: 2.5, borderColor: colors.border, shadowColor: '#000000', shadowOpacity: glass.shadowOpacity, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
   t: { color: colors.onPrimary, fontWeight: '700' },
-});
+}));

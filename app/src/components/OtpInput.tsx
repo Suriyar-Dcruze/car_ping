@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { colors } from '../theme';
+import { colors, createStyles } from '../theme';
 
 type Props = { value: string; onChange: (v: string) => void; length?: number; editable?: boolean; hasError?: boolean };
 
@@ -53,7 +53,7 @@ export function OtpInput({ value, onChange, length = 6, editable = true, hasErro
 }
 
 const BOX = 48;
-const s = StyleSheet.create({
+const s = createStyles({
   wrap: { alignSelf: 'stretch' },
   row: { flexDirection: 'row', justifyContent: 'space-between' },
   // Built for the dark sign-in canvas: ghost boxes that turn solid white once a digit lands.

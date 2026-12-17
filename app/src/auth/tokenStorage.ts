@@ -21,15 +21,21 @@ export const tokenStorage = {
   clear: () => SecureStore.deleteItemAsync(KEY).catch(() => {}),
 };
 
+/** Small device preferences (e.g. the appearance setting). */
+export const prefStorage = {
+  get: (k: string) => SecureStore.getItemAsync(k).catch(() => null),
+  set: (k: string, v: string) => SecureStore.setItemAsync(k, v).catch(() => {}),
+};
+
 /** OTP step state, so closing/reopening the app mid-verification resumes at the OTP screen. */
-export type PendingOtp = { mobile: string; expiresAt: number; resendAt: number };
+export type PendingOtp = { email: string; expiresAt: number; resendAt: number };
 
 export const pendingOtpStorage = {
   async get(): Promise<PendingOtp | null> {
     try {
       const raw = await SecureStore.getItemAsync(PENDING_KEY);
       const p = raw ? (JSON.parse(raw) as PendingOtp) : null;
-      return p && p.expiresAt > Date.now() ? p : null;
+      return p && p.email && p.expiresAt > Date.now() ? p : null; // older (mobile) entries are ignored
     } catch {
       return null;
     }

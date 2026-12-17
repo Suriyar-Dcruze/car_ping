@@ -1,10 +1,11 @@
 import React from 'react';
 import { StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { Skeleton } from './LoadingState';
-import { colors } from '../theme';
+import { makeStyles } from '../theme';
 
 /** Small grey tile: muted label over a bold value (the "Full day / Hourly / Engine" tiles in the reference). */
 export function StatTile({ label, value, loading, style }: { label: string; value: string; loading?: boolean; style?: StyleProp<ViewStyle> }) {
+  const s = useS();
   return (
     <View style={[s.tile, style]} accessible accessibilityLabel={`${label}: ${value}`}>
       <Text style={s.label} numberOfLines={1}>{label}</Text>
@@ -13,8 +14,8 @@ export function StatTile({ label, value, loading, style }: { label: string; valu
   );
 }
 
-const s = StyleSheet.create({
+const useS = makeStyles(({ colors }) => ({
   tile: { backgroundColor: colors.tile, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10 },
   label: { fontSize: 12.5, color: colors.muted, fontWeight: '500' },
   value: { fontSize: 19, color: colors.text, fontWeight: '600', marginTop: 2 },
-});
+}));

@@ -2,10 +2,12 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Modal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Glass } from './Glass';
+import { makeStyles } from '../theme';
 
 /** Bottom sheet: the dim backdrop fades while a frosted panel springs up; closing plays the reverse before unmounting. */
 export function GlassSheet({ visible, onClose, children, maxHeight }: { visible: boolean; onClose: () => void; children: React.ReactNode; maxHeight?: number | `${number}%` }) {
   const { height } = useWindowDimensions();
+  const s = useS();
   const [mounted, setMounted] = useState(visible);
   const fade = useRef(new Animated.Value(0)).current;
   const y = useRef(new Animated.Value(height)).current;
@@ -43,10 +45,10 @@ export function GlassSheet({ visible, onClose, children, maxHeight }: { visible:
   );
 }
 
-const s = StyleSheet.create({
-  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.6)' },
+const useS = makeStyles(({ colors }) => ({
+  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: colors.scrim },
   end: { flex: 1, justifyContent: 'flex-end' },
   sheetWrap: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: 8 },
   sheet: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6 },
-  grab: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.25)', marginBottom: 12 },
-});
+  grab: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: colors.dot, marginBottom: 12 },
+}));

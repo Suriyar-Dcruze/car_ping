@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, TextInput, TextInputProps, View } from 'react-native';
 import { Glass } from './Glass';
-import { colors, font } from '../theme';
+import { font, makeStyles, useTheme } from '../theme';
 
 type Props = TextInputProps & {
   label: string; required?: boolean; error?: string | null; prefix?: string; readOnlyField?: boolean; multiline?: boolean;
@@ -9,6 +9,8 @@ type Props = TextInputProps & {
 
 /** Glass-pill labelled input; the rim lights up in champagne while focused. */
 export function FormField({ label, required, error, prefix, readOnlyField, multiline, style, onFocus, onBlur, ...rest }: Props) {
+  const { colors } = useTheme();
+  const s = useS();
   const [focused, setFocused] = useState(false);
   return (
     <View style={s.group}>
@@ -35,7 +37,7 @@ export function FormField({ label, required, error, prefix, readOnlyField, multi
   );
 }
 
-const s = StyleSheet.create({
+const useS = makeStyles(({ colors }) => ({
   group: { marginBottom: 18 },
   label: { fontSize: 15, fontWeight: '600', color: colors.text, marginBottom: 8, marginLeft: 6 },
   star: { color: colors.error },
@@ -48,4 +50,4 @@ const s = StyleSheet.create({
   input: { flex: 1, fontSize: 17, color: colors.text, height: 54, letterSpacing: 0.3 },
   inputMulti: { height: undefined, minHeight: 100, paddingTop: 14, textAlignVertical: 'top' },
   errText: { marginTop: 6, marginLeft: 20, color: colors.error, fontSize: 13 },
-});
+}));

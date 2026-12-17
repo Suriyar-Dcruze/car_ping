@@ -11,7 +11,7 @@ import { Reveal } from '../components/motion';
 import { Icon } from '../components/Icon';
 import { IconButton } from '../components/IconButton';
 import { StatusBar } from 'expo-status-bar';
-import { colors, spacing } from '../theme';
+import { colors, createStyles, spacing } from '../theme';
 import { lookupEtag } from '../api/home';
 import { ApiError } from '../api/client';
 
@@ -104,7 +104,7 @@ export function QRScannerScreen() {
   );
 }
 
-const s = StyleSheet.create({
+const s = createStyles({
   dark: { flex: 1, backgroundColor: '#000' },
   overlay: { position: 'absolute', top: 0, left: 0, right: 0 },
   close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

@@ -1,17 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import QRCode from 'react-native-qrcode-svg';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { ScreenShell, EmptyState } from '../components/ScreenShell';
+import { ScreenShell } from '../components/ScreenShell';
+import { TagStatus } from './InfoScreens';
 import { Button } from '../components/Button';
 import { Banner } from '../components/Banner';
-import { FormField } from '../components/FormField';
 import { Icon } from '../components/Icon';
 import { Skeleton } from '../components/LoadingState';
 import { ErrorState } from '../components/ErrorState';
-import { Glass } from '../components/Glass';
 import { PressableScale, Reveal } from '../components/motion';
-import { colors, font, spacing } from '../theme';
+import { fonts, makeStyles, spacing, useTheme } from '../theme';
 import { activateEtag, ETag, getMyVehicles } from '../api/home';
 import { ApiError } from '../api/client';
 import { useAsync } from '../hooks/useAsync';
@@ -28,6 +29,8 @@ const isCode = (c: string) => /^[A-Z0-9-]{6,64}$/.test(c);
 
 export function ActivateQRScreen() {
   const nav = useNavigation<Nav>();
+  const { colors } = useTheme();
+  const s = useS();
   const { params } = useRoute<RouteProp<AppStackParams, 'ActivateQR'>>();
   const vehicles = useAsync(getMyVehicles);
   const [code, setCode] = useState('');
@@ -35,6 +38,7 @@ export function ActivateQRScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<ETag | null>(null);
+  const [focused, setFocused] = useState(false);
 
   // A code arriving from the scanner fills the field.
   useEffect(() => { if (params?.code) { setCode(extractCode(params.code)); setError(null); } }, [params?.code]);
@@ -54,77 +58,128 @@ export function ActivateQRScreen() {
     } finally { setLoading(false); }
   };
 
+  const ready = !!code && !!vehicleId;
+
   if (done) {
     return (
-      <ScreenShell title="Activate QR">
-        <EmptyState icon="checkmark-circle-outline" title="QR activated" message={`${done.code} is now linked to ${done.vehicle}.`}>
-          <View style={{ gap: 12, alignSelf: 'stretch' }}>
-            <Button title="View eTag" onPress={() => nav.replace('ViewETag')} />
-            <Button title="Done" onPress={() => nav.goBack()} />
-          </View>
-        </EmptyState>
+      <ScreenShell title="Activate QR" inline>
+        <Reveal><View style={[s.card, s.doneCard]}>
+          <View style={s.doneIcon}><Icon name="checkmark" size={26} color={colors.accent} /></View>
+          <Text style={s.doneTitle}>QR activated</Text>
+          <Text style={s.doneText}>
+            <Text style={s.mono}>{done.code}</Text> is now linked to <Text style={s.mono}>{done.vehicle}</Text>.
+          </Text>
+          <View style={s.qr}><QRCode value={done.code} size={130} /></View>
+          <TagStatus status={done.status} at={done.assignedAt} />
+        </View></Reveal>
+        <View style={{ gap: 12, marginTop: 18 }}>
+          <Button title="View eTag" variant="accent" onPress={() => nav.replace('ViewETag')} />
+          <Button title="Done" variant="soft" onPress={() => nav.goBack()} />
+        </View>
       </ScreenShell>
     );
   }
 
   return (
-    <ScreenShell title="Activate QR">
+    <ScreenShell title="Activate QR" inline>
       <Text style={s.intro}>Enter the code printed on your Carping QR sticker, or scan it, and choose the vehicle it belongs to.</Text>
 
-      <FormField
-        label="QR code" required value={code} placeholder="CRP-XXXXXXXX"
-        onChangeText={(t) => { setCode(t.toUpperCase()); setError(null); }}
-        autoCapitalize="characters" autoCorrect={false}
-      />
-      <PressableScale style={s.scan} accessibilityRole="button" onPress={() => nav.navigate('QRScanner', { purpose: 'activate' })}>
-        <Icon name="scan-outline" size={20} color={colors.link} />
-        <Text style={s.scanText}>Scan QR instead</Text>
-      </PressableScale>
+      <Reveal index={0}><View style={s.card}>
+        <View style={s.stepHead}>
+          <Text style={s.step}>1. QR code <Text style={s.star}>*</Text></Text>
+          <PressableScale onPress={() => nav.navigate('QRScanner', { purpose: 'activate' })} hitSlop={8} scaleTo={0.94} accessibilityRole="button" accessibilityLabel="Scan QR instead" style={s.scan}>
+            <MaterialCommunityIcons name="qrcode-scan" size={13} color={colors.text} />
+            <Text style={s.scanText}>Scan QR instead</Text>
+          </PressableScale>
+        </View>
+        <TextInput
+          value={code}
+          onChangeText={(t) => { setCode(t.toUpperCase()); setError(null); }}
+          onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+          placeholder="CRP-XXXXXXXX" placeholderTextColor={colors.muted}
+          autoCapitalize="characters" autoCorrect={false}
+          accessibilityLabel="QR code"
+          style={[s.codeInput, focused && s.codeFocus]}
+        />
+      </View></Reveal>
 
-      <Text style={s.label}>Vehicle<Text style={{ color: colors.error }}>*</Text></Text>
-      {vehicles.loading ? <Skeleton height={64} radius={16} /> : vehicles.error ? <ErrorState error={vehicles.error} onRetry={vehicles.retry} /> :
+      <Text style={[s.step, s.stepOut]}>2. Pick vehicle <Text style={s.star}>*</Text></Text>
+      {vehicles.loading ? <View style={{ gap: 10 }}>{[0, 1].map((i) => <Skeleton key={i} height={64} radius={16} />)}</View> : vehicles.error ? <ErrorState error={vehicles.error} onRetry={vehicles.retry} /> :
         vehicles.data && vehicles.data.length === 0 ? (
-          <View style={s.none}>
+          <View style={[s.card, { gap: 12 }]}>
             <Text style={s.noneText}>Add a vehicle first to link your QR.</Text>
             <Button title="Add Vehicle" onPress={() => nav.navigate('AddVehicle')} />
           </View>
         ) : (
-          <View style={{ gap: 10 }}>
-            {vehicles.data!.map((v) => {
+          <View style={{ gap: 10 }} accessibilityRole="radiogroup">
+            {vehicles.data!.map((v, i) => {
               const on = v.id === vehicleId;
               return (
-                <PressableScale key={v.id} scaleTo={0.98} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => { setVehicleId(v.id); setError(null); }}>
-                  <Glass radius={22} tone={on ? 'tint' : 'default'} style={[s.veh, on && s.vehOn]}>
-                    <Icon name="car-outline" size={24} color={colors.link} />
-                    <View style={{ flex: 1 }}>
-                      <Text style={s.reg}>{v.registrationNumber}</Text>
-                      <Text style={s.sub}>{[v.make, v.model].filter(Boolean).join(' ') || 'Vehicle'}</Text>
+                <Reveal key={v.id} index={i + 1}>
+                  <PressableScale scaleTo={0.98} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={v.registrationNumber} onPress={() => { setVehicleId(v.id); setError(null); }}>
+                    <View style={[s.veh, on && s.vehOn]}>
+                      <View style={s.vehIcon}><Icon name="car-outline" size={17} color={colors.link} /></View>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={s.reg} numberOfLines={1}>{v.registrationNumber}</Text>
+                        <Text style={s.sub} numberOfLines={1}>{[v.make, v.model].filter(Boolean).join(' ') || 'Vehicle'}</Text>
+                      </View>
+                      <View style={[s.radio, on && s.radioOn]}>{on ? <Icon name="checkmark" size={12} color={colors.onPrimary} /> : null}</View>
                     </View>
-                    <Icon name={on ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={on ? colors.accent : colors.inactive} />
-                  </Glass>
-                </PressableScale>
+                  </PressableScale>
+                </Reveal>
               );
             })}
           </View>
         )}
 
       {error ? <View style={{ marginTop: spacing.md }}><Banner kind="error" text={error} /></View> : null}
-      <View style={{ marginTop: spacing.lg }}>
-        <Button title="Activate QR" onPress={submit} loading={loading} disabled={!code || !vehicleId} />
-      </View>
+      <PressableScale
+        onPress={ready && !loading ? submit : undefined} disabled={!ready || loading} scaleTo={0.97}
+        accessibilityRole="button" accessibilityLabel="Activate QR" accessibilityState={{ disabled: !ready, busy: loading }}
+        style={[s.cta, !ready && { opacity: 0.45 }]}
+      >
+        {loading ? <ActivityIndicator color={colors.onAccent} /> : (
+          <><MaterialCommunityIcons name="qrcode-scan" size={17} color={colors.onAccent} /><Text style={s.ctaText}>Activate QR</Text></>
+        )}
+      </PressableScale>
     </ScreenShell>
   );
 }
 
-const s = StyleSheet.create({
-  intro: { fontSize: font.body, color: colors.muted, marginBottom: spacing.lg, lineHeight: 22 },
-  scan: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', marginTop: -6, marginBottom: spacing.lg, paddingVertical: 6 },
-  scanText: { color: colors.link, fontWeight: '600', fontSize: font.body },
-  label: { fontSize: 15, fontWeight: '600', color: colors.text, marginBottom: 10, marginLeft: 6 },
-  veh: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14 },
-  vehOn: { borderColor: colors.accent, borderWidth: 1 },
-  reg: { fontSize: 16, fontWeight: '700', color: colors.text, letterSpacing: 0.5 },
-  sub: { fontSize: font.small, color: colors.muted },
-  none: { gap: 12 },
-  noneText: { color: colors.muted, fontSize: font.body },
-});
+const useS = makeStyles(({ colors, glass, scheme }) => ({
+  intro: { fontSize: 13.5, color: colors.muted, marginBottom: 16, lineHeight: 20 },
+  card: {
+    padding: 16, borderRadius: 18, backgroundColor: colors.card, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.cardBorder,
+    shadowColor: '#000000', shadowOpacity: glass.shadowOpacity * 0.5, shadowRadius: 12, shadowOffset: { width: 0, height: 4 },
+  },
+  stepHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+  step: { fontSize: 13.5, fontWeight: '600', color: colors.text },
+  stepOut: { marginTop: 22, marginBottom: 10, marginLeft: 2 },
+  star: { color: colors.error },
+  scan: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 4 },
+  scanText: { fontSize: 12, fontWeight: '500', color: colors.text },
+  codeInput: {
+    height: 48, borderRadius: 12, paddingHorizontal: 14, backgroundColor: colors.tile, borderWidth: 1, borderColor: 'transparent',
+    fontFamily: fonts.monoBold, fontSize: 15, letterSpacing: 1, color: colors.text,
+  },
+  codeFocus: { borderColor: colors.accent },
+  veh: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, backgroundColor: colors.card,
+    borderWidth: 1, borderColor: colors.cardBorder,
+  },
+  vehOn: { borderColor: colors.link, borderWidth: 1.5 },
+  vehIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.tile, alignItems: 'center', justifyContent: 'center' },
+  reg: { fontFamily: fonts.monoBold, fontSize: 14.5, color: colors.text, letterSpacing: 0.6 },
+  sub: { fontSize: 12, color: colors.muted, marginTop: 2 },
+  radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, borderColor: colors.inactive, alignItems: 'center', justifyContent: 'center' },
+  radioOn: { borderColor: colors.primary, backgroundColor: colors.primary },
+  noneText: { color: colors.muted, fontSize: 14 },
+  cta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 54, borderRadius: 27, marginTop: 22, backgroundColor: colors.accentSolid },
+  ctaText: { fontSize: 16, fontWeight: '600', color: colors.onAccent },
+  doneCard: { alignItems: 'center', paddingVertical: 24 },
+  doneIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center' },
+  doneTitle: { marginTop: 12, fontSize: 20, fontWeight: '700', color: colors.text },
+  doneText: { marginTop: 6, fontSize: 13.5, lineHeight: 20, color: colors.muted, textAlign: 'center' },
+  mono: { fontFamily: fonts.monoBold, color: colors.text },
+  qr: { marginTop: 18, marginBottom: 6, padding: 12, backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: scheme === 'dark' ? 0 : 1, borderColor: 'rgba(27,47,91,0.1)' },
+}));

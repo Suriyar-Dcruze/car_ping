@@ -3,7 +3,7 @@ import { StyleSheet, Text } from 'react-native';
 import { Icon } from './Icon';
 import { Glass } from './Glass';
 import { PressableScale, Reveal } from './motion';
-import { colors, font } from '../theme';
+import { font, makeStyles, useTheme } from '../theme';
 import { ApiError } from '../api/client';
 
 export const errorText = (e: ApiError | null) =>
@@ -13,6 +13,8 @@ export const errorText = (e: ApiError | null) =>
 export function ErrorState({ error, message, onRetry, compact }: {
   error?: ApiError | null; message?: string; onRetry?: () => void; compact?: boolean;
 }) {
+  const { colors } = useTheme();
+  const s = useS();
   return (
     <Reveal>
       <Glass tone="danger" radius={20} style={[s.box, compact && { padding: 12 }]}>
@@ -25,9 +27,9 @@ export function ErrorState({ error, message, onRetry, compact }: {
     </Reveal>
   );
 }
-const s = StyleSheet.create({
+const useS = makeStyles(({ colors }) => ({
   box: { alignItems: 'center', gap: 8, padding: 20 },
   text: { color: colors.error, fontSize: font.small, textAlign: 'center' },
-  retry: { paddingHorizontal: 18, paddingVertical: 8, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(248,113,113,0.4)' },
+  retry: { paddingHorizontal: 18, paddingVertical: 8, borderRadius: 20, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.errorLine },
   retryT: { color: colors.error, fontWeight: '700', fontSize: font.small },
-});
+}));

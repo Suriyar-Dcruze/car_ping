@@ -1,54 +1,55 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Easing, Image, Pressable, ScrollView, useWindowDimensions, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ActivityIndicator, Animated, Easing, Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StackActions, useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { Icon } from '../components/Icon';
-import { Glass } from '../components/Glass';
 import { PressableScale } from '../components/motion';
 import { Banner } from '../components/Banner';
-import { StatTile } from '../components/StatTile';
-import { colors, font, fonts, spacing } from '../theme';
+import { fonts, makeStyles, useTheme } from '../theme';
 import { assetUrl } from '../api/client';
 import { useCall } from '../call/CallContext';
 import { startConversation } from '../api/messages';
 import { ApiError } from '../api/client';
 import type { AppStackParams } from '../navigation';
 
-/** Bottom sheet shown after scanning a Carping QR (or searching a vehicle): owner (masked), car, model, number, Call / Message. */
+/**
+ * "Split Plate Ticket": a floating card over the dimmed screen after searching a vehicle or scanning a Carping QR.
+ * Plate chip with the IND band, the car and its masked owner, a privacy note, then Call Owner / Send Message.
+ * No phone numbers are used or shown; both actions stay inside Carping.
+ */
 export function VehicleSheetScreen() {
   const nav = useNavigation();
+  const { colors } = useTheme();
+  const s = useS();
+  const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
-  // Backdrop fades, the sheet springs up, then the car and the details ease in one after another.
-  const sheetY = useRef(new Animated.Value(height)).current;
+  const { vehicle: v } = useRoute<RouteProp<AppStackParams, 'VehicleSheet'>>().params;
+
+  // The dim fades in while the ticket springs up from below; closing plays it backwards.
   const fade = useRef(new Animated.Value(0)).current;
-  const car = useRef(new Animated.Value(0)).current;
-  const info = useRef(new Animated.Value(0)).current;
-  const btns = useRef(new Animated.Value(0)).current;
+  const y = useRef(new Animated.Value(height)).current;
   useEffect(() => {
-    const ease = (v: Animated.Value, delay: number) =>
-      Animated.timing(v, { toValue: 1, duration: 380, delay, easing: Easing.out(Easing.cubic), useNativeDriver: true });
     Animated.parallel([
-      Animated.timing(fade, { toValue: 1, duration: 250, useNativeDriver: true }),
-      Animated.spring(sheetY, { toValue: 0, damping: 18, stiffness: 140, mass: 0.9, useNativeDriver: true }),
-      ease(car, 180), ease(info, 300), ease(btns, 420),
+      Animated.timing(fade, { toValue: 1, duration: 240, useNativeDriver: true }),
+      Animated.spring(y, { toValue: 0, damping: 19, stiffness: 170, mass: 0.9, useNativeDriver: true }),
     ]).start();
-  }, [fade, sheetY, car, info, btns]);
+  }, [fade, y]);
   const close = useCallback(() => {
     Animated.parallel([
       Animated.timing(fade, { toValue: 0, duration: 200, useNativeDriver: true }),
-      Animated.timing(sheetY, { toValue: height, duration: 240, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
+      Animated.timing(y, { toValue: height, duration: 230, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
     ]).start(() => nav.goBack());
-  }, [fade, sheetY, height, nav]);
-  const rise = (v: Animated.Value) => ({ opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) }] });
-  const { vehicle: v } = useRoute<RouteProp<AppStackParams, 'VehicleSheet'>>().params;
+  }, [fade, y, height, nav]);
+
   const [imgFailed, setImgFailed] = useState(false);
-  const [notice, setNotice] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [calling, setCalling] = useState(false);
+  const [opening, setOpening] = useState(false);
   const { startCall } = useCall();
   const img = imgFailed ? null : assetUrl(v.imageUrl);
   const title = [v.make, v.model].filter(Boolean).join(' ') || 'Vehicle';
-  const [opening, setOpening] = useState(false);
-  // In-app private chat: opens (or reuses) the thread about this vehicle; the sheet is swapped for the chat.
+
+  // In-app private chat: opens (or reuses) the thread about this vehicle; the ticket is swapped for the chat.
   const message = async () => {
     if (opening) return;
     setOpening(true);
@@ -57,11 +58,11 @@ export function VehicleSheetScreen() {
       const conversation = await startConversation(v.id);
       nav.dispatch(StackActions.replace('Chat', { conversation }));
     } catch (e) {
-      setNotice({ kind: 'error', text: e instanceof ApiError ? e.message : 'Something went wrong. Please try again.' });
+      setNotice(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
       setOpening(false);
     }
   };
-  // In-app call (WebRTC): the owner's Carping app rings; no phone numbers are used or shared.
+  // In-app call (WebRTC): the owner's Carping app rings.
   const call = async () => {
     if (calling) return;
     setCalling(true);
@@ -69,90 +70,86 @@ export function VehicleSheetScreen() {
     try {
       await startCall(v.id);
     } catch (e) {
-      setNotice({ kind: 'error', text: e instanceof Error && e.message ? e.message : 'Something went wrong. Please try again.' });
+      setNotice(e instanceof Error && e.message ? e.message : 'Something went wrong. Please try again.');
     } finally {
       setCalling(false);
     }
   };
 
-
   return (
     <View style={s.root}>
-      <Animated.View style={[s.backdrop, { opacity: fade }]}><Pressable style={{ flex: 1 }} onPress={close} accessibilityLabel="Close" /></Animated.View>
-      <Animated.View style={[s.sheet, { maxHeight: height * 0.94, transform: [{ translateY: sheetY }] }]}>
-        <SafeAreaView edges={['bottom']} style={{ flexShrink: 1 }}>
-          <View style={s.grab} />
-          <ScrollView bounces={false} showsVerticalScrollIndicator={false} contentContainerStyle={s.scroll}>
-            <PressableScale onPress={close} style={s.close} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close">
-              <Text style={s.closeText}>Close</Text>
-            </PressableScale>
+      <Animated.View style={[s.scrim, { opacity: fade }]}><Pressable style={{ flex: 1 }} onPress={close} accessibilityLabel="Close" /></Animated.View>
+      <Animated.View style={[s.ticket, { marginBottom: Math.max(insets.bottom, 12), transform: [{ translateY: y }] }]} accessibilityViewIsModal>
+        <View style={s.top}>
+          <View style={s.plate} accessible accessibilityLabel={`Number plate ${v.registrationNumber}`}>
+            <View style={s.ind}><Text style={s.indText}>IND</Text></View>
+            <Text style={s.plateText} numberOfLines={1}>{v.registrationNumber}</Text>
+          </View>
+          <PressableScale onPress={close} hitSlop={10} scaleTo={0.9} accessibilityRole="button" accessibilityLabel="Close" style={s.close}>
+            <Icon name="close" size={18} color={colors.text} />
+          </PressableScale>
+        </View>
 
-            <Animated.View style={rise(info)}>
-              <Text style={s.model} numberOfLines={2}>{title}</Text>
-              <View style={s.tiles}>
-                <StatTile style={{ flex: 1.5 }} label="Number" value={v.registrationNumber} />
-                <StatTile style={{ flex: 1 }} label="Owner" value={v.ownerName ?? 'Private'} />
-              </View>
-            </Animated.View>
+        <View style={s.car}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={s.model} numberOfLines={2}>{title}</Text>
+            <Text style={s.owner} numberOfLines={1}>Owner: <Text style={s.ownerName}>{v.ownerName ?? 'Private'}</Text></Text>
+          </View>
+          <View style={s.badge}>
+            {img
+              ? <Image source={{ uri: img }} style={s.badgeImg} resizeMode="cover" onError={() => setImgFailed(true)} accessibilityLabel={title} />
+              : <Icon name="car-sport-outline" size={20} color={colors.accent} />}
+          </View>
+        </View>
 
-            <Animated.View style={[s.carWrap, { opacity: car, transform: [{ translateX: car.interpolate({ inputRange: [0, 1], outputRange: [-60, 0] }) }, { scale: car.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }] }]}>
-              {img
-                ? <Image source={{ uri: img }} style={s.car} resizeMode="contain" onError={() => setImgFailed(true)} accessibilityLabel={title} />
-                : <Icon name="car-sport-outline" size={120} color={colors.inactive} />}
-            </Animated.View>
+        <View style={s.rule} />
 
-            <Animated.View style={rise(btns)}>
-              <Glass radius={30} style={s.about}>
-                <View style={s.aboutHead}>
-                  <Text style={s.aboutTitle}>Contact the owner</Text>
-                  <View style={s.lock}><Icon name="lock-closed" size={16} color={colors.ink} /></View>
-                </View>
-                <Text style={s.aboutText}>Calls and messages happen inside Carping, so neither of you sees the other's phone number.</Text>
-              </Glass>
+        <View style={s.note}>
+          <Icon name="shield-checkmark-outline" size={17} color={colors.link} />
+          <Text style={s.noteText}>In-app call & chat only. Phone numbers stay private.</Text>
+        </View>
 
-              {notice ? <View style={{ marginTop: 12 }}><Banner kind={notice.kind} text={notice.text} /></View> : null}
+        {notice ? <View style={{ marginTop: 12 }}><Banner kind="error" text={notice} /></View> : null}
 
-              <View style={s.actions}>
-                <PressableScale wrapStyle={s.btnWrap} style={s.btnWrap} accessibilityRole="button" accessibilityLabel="Message the owner privately" accessibilityState={{ busy: opening }} disabled={opening} onPress={message}>
-                  <View style={[s.btn, s.btnSoft]}>
-                    {opening ? <ActivityIndicator color={colors.text} /> : <><Icon name="chatbubble-outline" size={20} color={colors.text} /><Text style={[s.btnText, { color: colors.text }]}>Message</Text></>}
-                  </View>
-                </PressableScale>
-                <PressableScale wrapStyle={s.btnWrap} style={s.btnWrap} accessibilityRole="button" accessibilityLabel="Call the owner privately" accessibilityState={{ busy: calling }} disabled={calling} onPress={call}>
-                  <View style={[s.btn, s.btnDark]}>
-                    {calling ? <ActivityIndicator color={colors.ink} /> : <><Icon name="call" size={20} color={colors.ink} /><Text style={[s.btnText, { color: colors.ink }]}>Call</Text></>}
-                  </View>
-                </PressableScale>
-              </View>
-            </Animated.View>
-          </ScrollView>
-        </SafeAreaView>
+        <PressableScale onPress={call} disabled={calling} scaleTo={0.97} accessibilityRole="button" accessibilityLabel="Call the owner privately" accessibilityState={{ busy: calling }} style={[s.btn, s.callBtn]}>
+          {calling ? <ActivityIndicator color={colors.onAccent} /> : <><Icon name="call" size={17} color={colors.onAccent} /><Text style={[s.btnText, { color: colors.onAccent }]}>Call Owner</Text></>}
+        </PressableScale>
+        <PressableScale onPress={message} disabled={opening} scaleTo={0.97} accessibilityRole="button" accessibilityLabel="Message the owner privately" accessibilityState={{ busy: opening }} style={[s.btn, s.msgBtn]}>
+          {opening ? <ActivityIndicator color={colors.text} /> : <><Icon name="chatbox-outline" size={17} color={colors.text} /><Text style={s.btnText}>Send Message</Text></>}
+        </PressableScale>
       </Animated.View>
     </View>
   );
 }
 
-const s = StyleSheet.create({
+const useS = makeStyles(({ colors, glass, scheme }) => ({
   root: { flex: 1, justifyContent: 'flex-end' },
-  backdrop: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: 'rgba(0,0,0,0.6)' },
-  sheet: { backgroundColor: '#141519', borderTopLeftRadius: 40, borderTopRightRadius: 40, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  grab: { alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.25)', marginTop: 10 },
-  scroll: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.md },
-  close: { alignSelf: 'flex-start', paddingVertical: 4 },
-  closeText: { fontSize: font.body, color: colors.text, fontWeight: '500' },
-  model: { fontFamily: fonts.display, fontSize: 28, lineHeight: 36, color: colors.text, letterSpacing: -0.8, marginTop: spacing.md },
-  tiles: { flexDirection: 'row', gap: 10, marginTop: spacing.md },
-  carWrap: { height: 190, alignItems: 'center', justifyContent: 'center', marginVertical: spacing.sm },
-  car: { width: '100%', height: '100%' },
-  about: { padding: 22 },
-  aboutHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  aboutTitle: { fontSize: 19, fontWeight: '600', color: colors.text },
-  lock: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
-  aboutText: { marginTop: 8, fontSize: 15, lineHeight: 22, color: colors.muted },
-  actions: { flexDirection: 'row', gap: 12, marginTop: spacing.md },
-  btnWrap: { flex: 1 },
-  btn: { height: 58, borderRadius: 29, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  btnSoft: { backgroundColor: 'rgba(255,255,255,0.1)', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  btnDark: { backgroundColor: colors.primary },
-  btnText: { color: '#FFFFFF', fontSize: 17, fontWeight: '600' },
-});
+  scrim: { ...StyleSheet.absoluteFill, backgroundColor: colors.scrim },
+  ticket: {
+    marginHorizontal: 12, width: 'auto', maxWidth: 520, alignSelf: 'stretch', padding: 18, borderRadius: 26,
+    backgroundColor: colors.sheet, borderWidth: StyleSheet.hairlineWidth, borderColor: glass.border,
+    shadowColor: '#000000', shadowOpacity: glass.shadowOpacity * 2, shadowRadius: 30, shadowOffset: { width: 0, height: 12 }, elevation: 12,
+  },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  plate: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, paddingLeft: 4, paddingRight: 12, paddingVertical: 4, borderRadius: 10,
+    backgroundColor: colors.tile, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border,
+  },
+  ind: { paddingHorizontal: 6, paddingVertical: 3, borderRadius: 6, backgroundColor: colors.primary },
+  indText: { fontFamily: fonts.monoBold, fontSize: 10, letterSpacing: 0.8, color: colors.onPrimary },
+  plateText: { fontFamily: fonts.monoBold, fontSize: 16, letterSpacing: 1.2, color: colors.text, flexShrink: 1 },
+  close: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.tile, alignItems: 'center', justifyContent: 'center' },
+  car: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 18 },
+  model: { fontSize: 20, fontWeight: '700', color: colors.text, letterSpacing: -0.4 },
+  owner: { fontSize: 13, color: colors.muted, marginTop: 3 },
+  ownerName: { fontWeight: '700', color: colors.text },
+  badge: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  badgeImg: { width: '100%', height: '100%' },
+  rule: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginVertical: 16 },
+  note: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, backgroundColor: colors.tile },
+  noteText: { flex: 1, fontSize: 13, lineHeight: 18, color: colors.muted },
+  btn: { height: 50, borderRadius: 25, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  callBtn: { marginTop: 16, backgroundColor: scheme === 'light' ? colors.accent : colors.accentSolid }, // deeper terracotta on white
+  msgBtn: { marginTop: 10, backgroundColor: colors.tile, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  btnText: { fontSize: 16, fontWeight: '600', color: colors.text },
+}));

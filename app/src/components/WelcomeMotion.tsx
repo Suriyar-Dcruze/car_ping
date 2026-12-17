@@ -4,7 +4,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import Svg, { Defs, Ellipse, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Icon } from './Icon';
 import { LogoMark } from './Logo';
-import { colors } from '../theme';
+import { colors, createStyles } from '../theme';
 
 type VehicleIcon = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
 const VEHICLES: { icon: VehicleIcon; size: number }[] = [
@@ -261,7 +261,7 @@ export function SpringUp({ children, delay = 0, style }: { children: React.React
   );
 }
 
-const s = StyleSheet.create({
+const s = createStyles({
   stage: { height: H, marginHorizontal: -24, overflow: 'hidden' },
   road: { position: 'absolute', left: 0, right: 0, height: 2, overflow: 'hidden' },
   dashes: { flexDirection: 'row' },

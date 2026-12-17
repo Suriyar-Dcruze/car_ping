@@ -9,8 +9,8 @@ import { Banner } from '../components/Banner';
 import { OtpInput } from '../components/OtpInput';
 import { IconButton } from '../components/IconButton';
 import { PressableScale, Reveal } from '../components/motion';
-import { colors, font, spacing } from '../theme';
-import { maskMobile } from '../utils/phone';
+import { colors, createStyles, font, spacing } from '../theme';
+import { maskEmail } from '../utils/email';
 import { resendOtp, verifyOtp } from '../api/auth';
 import { ApiError } from '../api/client';
 import { pendingOtpStorage } from '../auth/tokenStorage';
@@ -21,7 +21,7 @@ const OTP_LENGTH = 6;
 const fmt = (secs: number) => `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
 
 export function OtpScreen({ route, navigation }: NativeStackScreenProps<AuthStackParams, 'VerifyOtp'>) {
-  const { mobile } = route.params;
+  const { email } = route.params;
   const { signIn } = useAuth();
   const [expiresAt, setExpiresAt] = useState(route.params.expiresAt);
   const [resendAt, setResendAt] = useState(route.params.resendAt);
@@ -51,7 +51,7 @@ export function OtpScreen({ route, navigation }: NativeStackScreenProps<AuthStac
     setVerifying(true);
     setError(null);
     try {
-      const { token, profileComplete } = await verifyOtp(mobile, otp);
+      const { token, profileComplete } = await verifyOtp(email, otp);
       setSuccess(true);
       await new Promise((r) => setTimeout(r, 900));
       await signIn(token, { needsProfile: profileComplete === false }); // navigator switches to Create Account or Home
@@ -67,7 +67,7 @@ export function OtpScreen({ route, navigation }: NativeStackScreenProps<AuthStac
       busy.current = false;
       setVerifying(false);
     }
-  }, [otp, dead, mobile, signIn]);
+  }, [otp, dead, email, signIn]);
 
   const resend = async () => {
     if (busy.current || resendIn > 0) return;
@@ -75,9 +75,9 @@ export function OtpScreen({ route, navigation }: NativeStackScreenProps<AuthStac
     setResending(true);
     setError(null);
     try {
-      const meta = await resendOtp(mobile);
+      const meta = await resendOtp(email);
       const t = Date.now();
-      const next = { mobile, expiresAt: new Date(meta.expiresAt).getTime(), resendAt: t + meta.resendIn * 1000 };
+      const next = { email, expiresAt: new Date(meta.expiresAt).getTime(), resendAt: t + meta.resendIn * 1000 };
       setExpiresAt(next.expiresAt);
       setResendAt(next.resendAt);
       setNow(t);
@@ -93,7 +93,7 @@ export function OtpScreen({ route, navigation }: NativeStackScreenProps<AuthStac
     }
   };
 
-  const changeNumber = async () => {
+  const changeEmail = async () => {
     await pendingOtpStorage.clear();
     navigation.replace('Login');
   };
@@ -105,15 +105,15 @@ export function OtpScreen({ route, navigation }: NativeStackScreenProps<AuthStac
     <SafeAreaView style={{ flex: 1 }}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} bounces={false}><View style={s.content}>
-          <IconButton icon="chevron-back" tone="ghost" label="Change mobile number" onPress={changeNumber} />
+          <IconButton icon="chevron-back" tone="ghost" label="Change email" onPress={changeEmail} />
 
           <View style={s.hero}>
             <Reveal index={1}>
-              <Text style={s.title} accessibilityRole="header">Verify OTP</Text>
-              <Text style={s.sub}>Enter the OTP sent to</Text>
+              <Text style={s.title} accessibilityRole="header">Check your email</Text>
+              <Text style={s.sub}>Enter the 6-digit code sent to</Text>
               <View style={s.numRow}>
-                <Text style={s.num}>{maskMobile(mobile)}</Text>
-                <PressableScale onPress={changeNumber} accessibilityRole="button" hitSlop={8}><Text style={s.link}>Change</Text></PressableScale>
+                <Text style={s.num} numberOfLines={1}>{maskEmail(email)}</Text>
+                <PressableScale onPress={changeEmail} accessibilityRole="button" hitSlop={8}><Text style={s.link}>Change</Text></PressableScale>
               </View>
             </Reveal>
           </View>
@@ -122,23 +122,23 @@ export function OtpScreen({ route, navigation }: NativeStackScreenProps<AuthStac
             <OtpInput value={otp} onChange={(v) => { setOtp(v); setError(null); }} length={OTP_LENGTH} editable={!verifying && !dead && !success} hasError={!!error} />
 
             <Text style={[s.timer, expired && { color: '#FF8A8A' }]} accessibilityLiveRegion="polite">
-              {expired ? 'OTP has expired. Please request a new OTP.' : `OTP expires in ${fmt(expiresIn)}`}
+              {expired ? 'OTP has expired. Please request a new OTP.' : `Code expires in ${fmt(expiresIn)}`}
             </Text>
 
             {error && !(expired && error.startsWith('OTP has expired')) ? <View style={{ marginTop: spacing.md }}><Banner kind="error" text={error} /></View> : null}
-            {success ? <View style={{ marginTop: spacing.md }}><Banner kind="success" text="Mobile number verified successfully." /></View> : null}
+            {success ? <View style={{ marginTop: spacing.md }}><Banner kind="success" text="Email verified successfully." /></View> : null}
 
             <View style={{ marginTop: spacing.lg }}>
-              <Button variant="light" title="Verify OTP" onPress={submit} loading={verifying || success} disabled={otp.length !== OTP_LENGTH || dead} />
+              <Button variant="light" title="Verify code" onPress={submit} loading={verifying || success} disabled={otp.length !== OTP_LENGTH || dead} />
             </View>
 
             <View style={s.resendWrap}>
-              <Text style={s.muted}>Didn't receive the OTP?</Text>
+              <Text style={s.muted}>Didn't get it? Check your spam folder.</Text>
               {resendIn > 0 ? (
-                <Text style={s.muted} accessibilityLiveRegion="polite">Resend OTP in {resendIn} seconds</Text>
+                <Text style={s.muted} accessibilityLiveRegion="polite">Resend code in {resendIn} seconds</Text>
               ) : (
                 <PressableScale onPress={resend} disabled={resending || success} accessibilityRole="button" hitSlop={8}>
-                  <Text style={[s.link, resending && { opacity: 0.5 }]}>{resending ? 'Sending…' : 'Resend OTP'}</Text>
+                  <Text style={[s.link, resending && { opacity: 0.5 }]}>{resending ? 'Sending…' : 'Resend code'}</Text>
                 </PressableScale>
               )}
             </View>
@@ -150,7 +150,7 @@ export function OtpScreen({ route, navigation }: NativeStackScreenProps<AuthStac
   );
 }
 
-const s = StyleSheet.create({
+const s = createStyles({
   root: { flex: 1, backgroundColor: colors.dark },
   scroll: { flexGrow: 1, alignItems: 'center' },
   content: { flexGrow: 1, width: '100%', maxWidth: 480, padding: spacing.lg, paddingTop: spacing.md },
@@ -158,7 +158,7 @@ const s = StyleSheet.create({
   title: { fontSize: 50, lineHeight: 58, fontWeight: '300', color: '#FFFFFF', letterSpacing: -1 },
   sub: { marginTop: spacing.md, fontSize: font.body + 1, color: colors.onDark },
   numRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 4 },
-  num: { fontSize: 20, fontWeight: '500', color: '#FFFFFF' },
+  num: { flexShrink: 1, fontSize: 20, fontWeight: '500', color: '#FFFFFF' },
   link: { color: '#FFFFFF', fontWeight: '600', fontSize: font.body, textDecorationLine: 'underline' },
   timer: { marginTop: spacing.md, color: colors.onDark, fontSize: font.small, textAlign: 'center' },
   resendWrap: { marginTop: spacing.lg, alignItems: 'center', gap: 6 },

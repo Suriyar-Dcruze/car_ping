@@ -3,7 +3,7 @@ import { Animated, FlatList, NativeScrollEvent, NativeSyntheticEvent, StyleSheet
 import { PromoBanner } from './PromoBanner';
 import { Skeleton } from './LoadingState';
 import { ErrorState } from './ErrorState';
-import { colors } from '../theme';
+import { makeStyles, useTheme } from '../theme';
 import type { Banner } from '../api/home';
 import type { ApiError } from '../api/client';
 
@@ -14,6 +14,7 @@ type Props = { banners: Banner[] | null; loading: boolean; error: ApiError | nul
 
 export function PromoCarousel({ banners, loading, error, onRetry, padding }: Props) {
   const { width: screen } = useWindowDimensions();
+  const s = useS();
   const width = screen - padding * 2;
   const list = useRef<FlatList<Banner>>(null);
   const [index, setIndex] = useState(0);
@@ -70,13 +71,15 @@ export function PromoCarousel({ banners, loading, error, onRetry, padding }: Pro
 }
 /** Pager dot that stretches into a pill when active. */
 function Dot({ on }: { on: boolean }) {
+  const { colors } = useTheme();
+  const s = useS();
   const v = useRef(new Animated.Value(on ? 1 : 0)).current;
   useEffect(() => { Animated.spring(v, { toValue: on ? 1 : 0, damping: 15, stiffness: 180, useNativeDriver: false }).start(); }, [on, v]);
   return <Animated.View style={[s.dot, { width: v.interpolate({ inputRange: [0, 1], outputRange: [6, 18] }), backgroundColor: v.interpolate({ inputRange: [0, 1], outputRange: [colors.dot, colors.primaryDeep] }) }]} />;
 }
 
-const s = StyleSheet.create({
+const useS = makeStyles(({ colors }) => ({
   // Pager tucks under the card's text, bottom-left.
   dots: { position: 'absolute', bottom: 24, left: 20, flexDirection: 'row', alignItems: 'center', gap: 5 },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.dot },
-});
+}));

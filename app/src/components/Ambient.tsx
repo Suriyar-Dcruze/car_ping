@@ -2,8 +2,24 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { useTheme } from '../theme';
 
-const BASE = '#0D0E11';
+// Per-theme lighting: a faint terracotta warmth top-right and a cobalt fill bottom-left. Dark: deep navy at night.
+// Light: cool mist, the lights barely there.
+const LIGHTS = {
+  dark: {
+    base: '#0B1120', warmColor: '#E07A5F', warm: 0.16, coolColor: '#3D5FA8', cool: 0.42,
+    sheen: ['rgba(255,255,255,0)', 'rgba(220,230,255,0.05)', 'rgba(255,255,255,0)'],
+    vignette: ['rgba(4,7,15,0.5)', 'rgba(4,7,15,0)', 'rgba(4,7,15,0)', 'rgba(4,7,15,0.6)'],
+    rim: 'rgba(224,122,95,0.3)',
+  },
+  light: {
+    base: '#EEF1F6', warmColor: '#E07A5F', warm: 0.08, coolColor: '#5B7FD6', cool: 0.1,
+    sheen: ['rgba(255,255,255,0)', 'rgba(255,255,255,0.45)', 'rgba(255,255,255,0)'],
+    vignette: ['rgba(255,255,255,0.35)', 'rgba(255,255,255,0)', 'rgba(255,255,255,0)', 'rgba(220,227,238,0.4)'],
+    rim: 'rgba(27,47,91,0.12)',
+  },
+} as const;
 
 /** A soft pool of light drawn as an SVG radial gradient. */
 function Glow({ id, color, opacity, style }: { id: string; color: string; opacity: number; style: object }) {
@@ -24,11 +40,13 @@ function Glow({ id, color, opacity, style }: { id: string; color: string; opacit
 }
 
 /**
- * Premium dark canvas, like a car in a showroom at night: deep graphite, a warm champagne light from the top-right,
- * a cool steel-blue fill from the bottom-left, a vignette, and every few seconds a faint sheen of light gliding across
- * the screen like a reflection travelling over paintwork. Opaque, so it doubles as the screen background.
+ * Premium canvas, like a car in a showroom: a warm terracotta light from the top-right, a cool steel-blue fill from the
+ * bottom-left, a vignette, and every few seconds a faint sheen of light gliding across the screen like a reflection
+ * travelling over paintwork. Deep navy on the dark theme, cool mist on the light one. Opaque, so it doubles as
+ * the screen background.
  */
 export function Ambient() {
+  const L = LIGHTS[useTheme().scheme];
   const [{ w, h }, setSize] = useState({ w: 0, h: 0 });
   const breathe = useRef(new Animated.Value(0)).current;
   const sweep = useRef(new Animated.Value(0)).current;
@@ -56,17 +74,17 @@ export function Ambient() {
   const warm = w * 1.35;
   const cool = w * 1.25;
   return (
-    <View style={[StyleSheet.absoluteFill, s.base]} pointerEvents="none" onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+    <View style={[StyleSheet.absoluteFill, s.base, { backgroundColor: L.base }]} pointerEvents="none" onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
       {w > 0 ? (
         <>
           <Glow
-            id="champagne" color="#D4B483" opacity={0.3}
+            id="warm" color={L.warmColor} opacity={L.warm}
             style={{ width: warm, height: warm, right: -warm * 0.42, top: -warm * 0.45,
               opacity: breathe.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] }),
               transform: [{ scale: breathe.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] }) }] }}
           />
           <Glow
-            id="steel" color="#4A5D85" opacity={0.42}
+            id="cool" color={L.coolColor} opacity={L.cool}
             style={{ width: cool, height: cool, left: -cool * 0.45, bottom: -cool * 0.35,
               opacity: breathe.interpolate({ inputRange: [0, 1], outputRange: [1, 0.8] }),
               transform: [{ scale: breathe.interpolate({ inputRange: [0, 1], outputRange: [1.06, 1] }) }] }}
@@ -76,12 +94,12 @@ export function Ambient() {
             style={[s.sheen, { width: w * 0.55, height: h * 1.6, top: -h * 0.3,
               transform: [{ translateX: sweep.interpolate({ inputRange: [0, 1], outputRange: [-w * 0.8, w * 1.3] }) }, { rotate: '18deg' }] }]}
           >
-            <LinearGradient colors={['rgba(255,255,255,0)', 'rgba(255,240,215,0.07)', 'rgba(255,255,255,0)']} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
+            <LinearGradient colors={L.sheen} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
           </Animated.View>
-          {/* vignette: edges fall off to near-black so the centre feels lit */}
-          <LinearGradient colors={['rgba(5,6,8,0.55)', 'rgba(5,6,8,0)', 'rgba(5,6,8,0)', 'rgba(5,6,8,0.65)']} locations={[0, 0.22, 0.7, 1]} style={StyleSheet.absoluteFill} />
+          {/* vignette: edges fall off so the centre feels lit */}
+          <LinearGradient colors={L.vignette} locations={[0, 0.22, 0.7, 1]} style={StyleSheet.absoluteFill} />
           {/* hairline of light along the top edge, like the rim of a glass roof */}
-          <LinearGradient colors={['rgba(212,180,131,0)', 'rgba(212,180,131,0.35)', 'rgba(212,180,131,0)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.rim} />
+          <LinearGradient colors={['rgba(0,0,0,0)', L.rim, 'rgba(0,0,0,0)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.rim} />
         </>
       ) : null}
     </View>
@@ -89,7 +107,7 @@ export function Ambient() {
 }
 
 const s = StyleSheet.create({
-  base: { backgroundColor: BASE, overflow: 'hidden' },
+  base: { overflow: 'hidden' },
   sheen: { position: 'absolute', left: 0 },
   rim: { position: 'absolute', top: 0, left: 0, right: 0, height: 1 },
 });

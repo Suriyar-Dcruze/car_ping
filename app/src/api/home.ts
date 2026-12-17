@@ -1,7 +1,7 @@
 import { api, uploadImage } from './client';
 
 export type Profile = {
-  id: string; name: string | null; mobile: string;
+  id: string; name: string | null; email: string | null; mobile: string | null;
   pincode: string | null; state: string | null; city: string | null; address: string | null;
   avatarUrl: string | null;
 };
@@ -37,6 +37,10 @@ export type CallLog = { id: string; caller: string | null; direction: 'incoming'
 export type CallStart = { callId: string; ownerLabel: string; registration: string; iceServers: RTCIceServer[]; used: number; limit: number; ringSeconds: number };
 export const callOwner = (vehicleId: string) => api<CallStart>('/api/calls/connect', { body: { vehicleId }, auth: true });
 export const getCalls = (filter: 'all' | 'missed') => get<{ calls: CallLog[] }>(`/api/calls?filter=${filter}`).then((r) => r.calls);
-export type NotificationItem = { id: string; kind: 'alert' | 'notification'; title: string; body: string | null; at: string };
+export type NotificationItem = { id: string; kind: 'alert' | 'notification'; title: string; body: string | null; at: string; read: boolean };
+export type NotificationCounts = { alert: number; notification: number; total: number };
 export const getNotifications = (kind: 'alert' | 'notification') =>
   get<{ items: NotificationItem[] }>(`/api/notifications?kind=${kind}`).then((r) => r.items);
+export const getNotificationCounts = () => get<NotificationCounts>('/api/notifications/unread');
+export const markAllNotificationsRead = () => api('/api/notifications/read', { body: {}, auth: true });
+export const markNotificationRead = (id: string) => api(`/api/notifications/${encodeURIComponent(id)}/read`, { body: {}, auth: true });
