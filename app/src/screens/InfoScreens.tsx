@@ -1,5 +1,7 @@
-import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Platform, StyleSheet, Text, View } from 'react-native';
+import { File, Paths } from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Button } from '../components/Button';
@@ -16,6 +18,7 @@ import { font, fonts, makeStyles, spacing, useTheme } from '../theme';
 import { getCallLimit, getETagsByVehicle } from '../api/home';
 import { useAsync } from '../hooks/useAsync';
 import { VIDEO_DEMO_URL } from '../config';
+import { etagLink } from '../utils/etag';
 
 // How the allowance works: shown under the meter on Call Limit.
 const RULES: { icon: React.ComponentProps<typeof Icon>['name']; title: string; text: string }[] = [
@@ -125,11 +128,7 @@ export function ViewETagScreen() {
                     </PressableScale>
                   </View>
                 ) : etags.map((t, j) => (
-                  <View key={t.code} style={[s.tag, j > 0 && s.tagSep]}>
-                    <View style={s.qr}><QRCode value={t.code} size={150} /></View>
-                    <Text style={s.code} selectable>{t.code}</Text>
-                    <TagStatus status={t.status} at={t.assignedAt} />
-                  </View>
+                  <ETagItem key={t.code} code={t.code} status={t.status} assignedAt={t.assignedAt} separated={j > 0} />
                 ))}
               </View></Reveal>
             );
@@ -137,6 +136,64 @@ export function ViewETagScreen() {
         </View>
       )}
     </ScreenShell>
+  );
+}
+
+// The SVG instance react-native-qrcode-svg hands to getRef; toDataURL gives a base64 PNG (no data: prefix).
+type QRSvg = { toDataURL: (cb: (base64: string) => void, opts?: { width?: number; height?: number }) => void };
+
+const EXPORT_PX = 1024; // sharp enough to print as a sticker
+
+const showError = (msg: string) => (Platform.OS === 'web' ? window.alert(msg) : Alert.alert('Download failed', msg));
+
+/** Web: triggers a PNG file download. Native: writes the PNG to cache and opens the share sheet (Save Image / Files / apps). */
+async function savePng(base64: string, name: string) {
+  if (Platform.OS === 'web') {
+    const a = document.createElement('a');
+    a.href = `data:image/png;base64,${base64}`;
+    a.download = `${name}.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    return;
+  }
+  if (!(await Sharing.isAvailableAsync())) throw new Error('Saving files is not available on this device.');
+  const file = new File(Paths.cache, `${name}.png`);
+  if (file.exists) file.delete();
+  file.create();
+  file.write(base64, { encoding: 'base64' });
+  await Sharing.shareAsync(file.uri, { mimeType: 'image/png', UTI: 'public.png', dialogTitle: `Save eTag ${name}` });
+}
+
+/** One eTag sticker: its QR, code, status and a Download button that saves the QR as a PNG. */
+function ETagItem({ code, status, assignedAt, separated }: { code: string; status: string; assignedAt: string | null; separated: boolean }) {
+  const { colors } = useTheme();
+  const s = useS();
+  const qrRef = useRef<QRSvg | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const download = () => {
+    const svg = qrRef.current;
+    if (!svg || busy) return;
+    setBusy(true);
+    svg.toDataURL((base64) => {
+      savePng(base64, code)
+        .catch((e: unknown) => showError(e instanceof Error ? e.message : 'Could not save the eTag. Please try again.'))
+        .finally(() => setBusy(false));
+    }, { width: EXPORT_PX, height: EXPORT_PX });
+  };
+
+  return (
+    <View style={[s.tag, separated && s.tagSep]}>
+      {/* quietZone keeps a white margin in the downloaded image so scanners read it reliably */}
+      <View style={s.qr}><QRCode value={etagLink(code)} size={150} quietZone={10} getRef={(r: QRSvg | null) => { qrRef.current = r; }} /></View>
+      <Text style={s.code} selectable>{code}</Text>
+      <TagStatus status={status} at={assignedAt} />
+      <PressableScale onPress={download} disabled={busy} scaleTo={0.95} accessibilityRole="button" accessibilityLabel={`Download eTag ${code}`} accessibilityState={{ busy }} style={s.download}>
+        {busy ? <ActivityIndicator size="small" color={colors.text} /> : <Icon name="download-outline" size={16} color={colors.text} />}
+        <Text style={s.downloadText}>{busy ? 'Preparing…' : 'Download eTag'}</Text>
+      </PressableScale>
+    </View>
   );
 }
 
@@ -186,7 +243,7 @@ const useS = makeStyles(({ colors, glass, scheme }) => ({
   countText: { fontFamily: fonts.mono, fontSize: 11.5, color: colors.muted },
   tag: { alignItems: 'center', paddingTop: 20, paddingBottom: 18, paddingHorizontal: 16 },
   tagSep: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  qr: { padding: 14, backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: 'rgba(27,47,91,0.1)' },
+  qr: { padding: 4, backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: 'rgba(27,47,91,0.1)' },
   code: { marginTop: 14, fontFamily: fonts.monoBold, fontSize: 16, letterSpacing: 1.2, color: colors.text },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 8, paddingHorizontal: 11, paddingVertical: 5, borderRadius: 999, backgroundColor: colors.fillStrong },
   pillOn: { backgroundColor: colors.accentSoft },
@@ -195,6 +252,8 @@ const useS = makeStyles(({ colors, glass, scheme }) => ({
   noTagText: { fontSize: 13.5, color: colors.muted, textAlign: 'center' },
   activate: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 999, backgroundColor: colors.accentSolid },
   activateText: { fontSize: 14, fontWeight: '700', color: colors.onAccent },
+  download: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 14, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 999, backgroundColor: colors.fillStrong, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  downloadText: { fontSize: 14, fontWeight: '600', color: colors.text },
   video: { aspectRatio: 16 / 9, borderRadius: 28, backgroundColor: colors.tile, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   play: { width: 80, height: 80, alignItems: 'center', justifyContent: 'center' },
 }));

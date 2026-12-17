@@ -15,6 +15,7 @@ import { PressableScale, Reveal } from '../components/motion';
 import { fonts, makeStyles, spacing, useTheme } from '../theme';
 import { activateEtag, ETag, getMyVehicles } from '../api/home';
 import { ApiError } from '../api/client';
+import { etagLink } from '../utils/etag';
 import { useAsync } from '../hooks/useAsync';
 import type { AppStackParams } from '../navigation';
 
@@ -69,7 +70,7 @@ export function ActivateQRScreen() {
           <Text style={s.doneText}>
             <Text style={s.mono}>{done.code}</Text> is now linked to <Text style={s.mono}>{done.vehicle}</Text>.
           </Text>
-          <View style={s.qr}><QRCode value={done.code} size={130} /></View>
+          <View style={s.qr}><QRCode value={etagLink(done.code)} size={130} /></View>
           <TagStatus status={done.status} at={done.assignedAt} />
         </View></Reveal>
         <View style={{ gap: 12, marginTop: 18 }}>

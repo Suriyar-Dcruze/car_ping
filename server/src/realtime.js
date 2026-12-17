@@ -35,4 +35,13 @@ export function initRealtime(httpServer) {
 export const isUserOnline = async (userId) => !!io && (await io.in(room(userId)).fetchSockets()).length > 0;
 
 export const emitToUser = (userId, event, payload) => { io?.to(room(userId)).emit(event, payload); };
+
+/**
+ * Emits to every device of a user and resolves with the acknowledgements that came back within `timeoutMs`
+ * (an empty array when no device is connected or none answered). Used for "delivered" receipts.
+ */
+export const emitToUserWithAck = (userId, event, payload, timeoutMs = 5000) => new Promise((resolve) => {
+  if (!io) return resolve([]);
+  io.to(room(userId)).timeout(timeoutMs).emit(event, payload, (_err, responses) => resolve(Array.isArray(responses) ? responses : []));
+});
 export const closeRealtime = () => new Promise((r) => (io ? io.close(() => r()) : r()));

@@ -7,6 +7,7 @@ import { config } from '../config.js';
 import { requireAuth } from '../middleware/auth.js';
 import { ApiError } from '../utils/errors.js';
 import { normalizeVehicleNumber, isValidVehicleNumber } from '../utils/vehicle.js';
+import { assertClean } from '../services/moderation.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -60,6 +61,8 @@ router.post('/', wrap(async (req, res) => {
   const n = normalizeVehicleNumber(req.body?.registrationNumber);
   if (!isValidVehicleNumber(n)) throw new ApiError(400, 'Please enter a valid vehicle registration number');
   const clean = (s) => (typeof s === 'string' && s.trim() ? s.trim().slice(0, 60) : null);
+  assertClean(clean(req.body.make) ?? '', 'Vehicle make');
+  assertClean(clean(req.body.model) ?? '', 'Vehicle model');
   const client = await pool.connect();
   try {
     await client.query('BEGIN');

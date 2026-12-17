@@ -74,6 +74,7 @@ export function MessagesScreen() {
     void retry();
   }, [retry]));
   useEffect(() => onEvent('message:new', () => void retry()), [retry]);
+  useEffect(() => onEvent('connect', () => void retry()), [retry]); // back online: catch up on what arrived
 
   const fresh = data?.reduce((n, c) => n + c.unread, 0) ?? 0;
   const badge = fresh ? (

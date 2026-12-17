@@ -18,6 +18,7 @@ import * as Clipboard from 'expo-clipboard';
 import { ApiError } from '../api/client';
 import { useAsync } from '../hooks/useAsync';
 import { isValidVehicleNumber, normalizeVehicleNumber } from '../utils/vehicle';
+import { etagLink } from '../utils/etag';
 import type { AppStackParams } from '../navigation';
 
 type Nav = NativeStackNavigationProp<AppStackParams>;
@@ -148,7 +149,7 @@ export function VehicleDetailsScreen() {
           <View style={{ padding: 18 }}><Skeleton height={230} radius={16} /></View>
         ) : tags.map((t, i) => (
           <View key={t.code} style={[s.tag, i > 0 && s.tagSep]}>
-            <View style={s.qr}><QRCode value={t.code} size={140} /></View>
+            <View style={s.qr}><QRCode value={etagLink(t.code)} size={140} /></View>
             <Text style={s.k}>eTag number</Text>
             <View style={s.codeRow}>
               <Text style={s.tagCode} selectable>{t.code}</Text>

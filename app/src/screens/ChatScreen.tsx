@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Image, Keyboard, KeyboardAvoidingView, Linking, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, AppState, FlatList, Image, Keyboard, KeyboardAvoidingView, Linking, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { Icon } from '../components/Icon';
@@ -15,17 +16,51 @@ import { fonts, makeStyles, spacing, useTheme } from '../theme';
 import { ApiError, assetUrl } from '../api/client';
 import { onEvent } from '../api/socket';
 import {
-  ChatMessage, getConversation, getMessages, markConversationRead, MessageNewEvent, MessageReadEvent, sendImage, sendMessage,
+  ChatMessage, getConversation, getMessages, isBlockedWords, markConversationRead, MessageDeliveredEvent, MessageNewEvent, MessageReadEvent,
+  newClientId, sendImage, sendMessage,
 } from '../api/messages';
 import { useCall } from '../call/CallContext';
 import type { AppStackParams } from '../navigation';
 
-// localUri: the picked photo, shown (and re-sent on retry) until the server copy arrives.
-type Item = ChatMessage & { pending?: 'sending' | 'failed'; localUri?: string };
+// A message on screen. While ours is sending its id is its clientId; localUri/mimeType: the picked photo, shown
+// straight away and re-sent on retry.
+type Item = ChatMessage & { pending?: 'sending' | 'failed'; localUri?: string; mimeType?: string | null };
 
 const MAX = 1000;
 const GROUP_MS = 2 * 60_000; // bubbles closer than this from the same person stack as one group
-const STAMP_MS = 15 * 60_000; // a centred time stamp after a gap this long
+const PHOTO_MAX_SIDE = 1600; // photos are scaled down to this before sending (fast upload, well under the 5 MB cap)
+
+// Threads already opened this session: reopening one shows it instantly and refreshes quietly in the background.
+const threadCache = new Map<string, { items: ChatMessage[]; hasMore: boolean }>();
+
+/** Adds or updates a message from the server: replaces our own "sending" copy (same clientId), never duplicates. */
+function upsert(list: Item[], m: ChatMessage): Item[] {
+  const i = list.findIndex((x) => x.id === m.id || (!!m.clientId && x.id === m.clientId));
+  if (i >= 0) {
+    const old = list[i];
+    const same = old.id === m.id;
+    // A late copy must not undo receipts we already have; keep showing our local photo file (no flicker).
+    const next: Item = { ...m, delivered: !!(m.delivered || m.read || (same && old.delivered)), read: m.read || (same && old.read), localUri: old.localUri };
+    return [...list.slice(0, i), next, ...list.slice(i + 1)];
+  }
+  // In time order, above our own still-sending messages (a message fetched after a reconnect can be older).
+  const t = new Date(m.at).getTime();
+  let j = list.length;
+  while (j > 0 && (list[j - 1].pending || new Date(list[j - 1].at).getTime() > t)) j--;
+  return [...list.slice(0, j), m, ...list.slice(j)];
+}
+
+/** Scales a picked photo down and re-encodes it as JPEG (also turns iPhone HEIC photos into something we accept). */
+async function preparePhoto(a: ImagePicker.ImagePickerAsset): Promise<{ uri: string; mimeType: string | null }> {
+  try {
+    const ctx = ImageManipulator.manipulate(a.uri);
+    if (Math.max(a.width, a.height) > PHOTO_MAX_SIDE) ctx.resize(a.width >= a.height ? { width: PHOTO_MAX_SIDE } : { height: PHOTO_MAX_SIDE });
+    const out = await (await ctx.renderAsync()).saveAsync({ compress: 0.75, format: SaveFormat.JPEG });
+    return { uri: out.uri, mimeType: 'image/jpeg' };
+  } catch {
+    return { uri: a.uri, mimeType: a.mimeType ?? null }; // send the original; the server still checks it
+  }
+}
 
 // One-tap starters for the usual reasons people contact an owner, and the usual replies.
 const QUICK: Record<'starter' | 'owner', string[]> = {
@@ -38,33 +73,41 @@ const QUICK: Record<'starter' | 'owner', string[]> = {
 const WEB = Platform.OS === 'web';
 const WEB_ONE_ROW = (WEB ? { rows: 1 } : {}) as object;
 
-let seq = 0;
-const tempId = () => `tmp-${++seq}`; // local id for a message until the server confirms it
-
 const asError = (e: unknown) => (e instanceof ApiError ? e : new ApiError(500, 'Something went wrong. Please try again.'));
-const clock = (d: Date) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-/** iMessage-style stamp: bold day, regular time ("Today 2:05 PM", "Yesterday 9:10 AM", "Mon 12 Nov 4:30 PM"). */
-const stamp = (iso: string) => {
+/** The message's time in the viewer's own time zone ("2:05 PM"). */
+const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+/** Divider between days: "Today", "Yesterday", "Mon, 12 Nov" (with the year when it isn't this year). */
+const dayLabel = (iso: string) => {
   const d = new Date(iso);
   const today = new Date();
   const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
-  const day = d.toDateString() === today.toDateString() ? 'Today'
-    : d.toDateString() === yesterday.toDateString() ? 'Yesterday'
-    : d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
-  return { day, time: clock(d) };
+  if (d.toDateString() === today.toDateString()) return 'Today';
+  if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
+  return d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', ...(d.getFullYear() !== today.getFullYear() ? { year: 'numeric' } : {}) });
 };
 
-/** Adds a live message, skipping ones we already have and swapping it in for our own still-sending copy. */
-function merge(list: Item[], m: ChatMessage): Item[] {
-  if (list.some((x) => x.id === m.id)) return list;
-  if (m.fromMe) {
-    const i = list.findIndex((x) => x.pending === 'sending' && (m.image ? !!x.localUri : !x.localUri && x.body === m.body));
-    if (i >= 0) return [...list.slice(0, i), m, ...list.slice(i + 1)];
-  }
-  return [...list, m];
-}
+/** Where one of our messages is: sending → sent (✓) → delivered (✓✓) → read (blue ✓✓), or failed. */
+type Tick = 'sending' | 'failed' | 'sent' | 'delivered' | 'read';
+const tickOf = (m: Item): Tick => m.pending ?? (m.read ? 'read' : m.delivered ? 'delivered' : 'sent');
+const TICK_LABEL: Record<Tick, string> = { sending: 'Sending', failed: 'Not delivered, tap to retry', sent: 'Sent', delivered: 'Delivered', read: 'Read' };
 
-type Row = { m: Item; stamp: boolean; first: boolean; last: boolean; status: string | null };
+type Row = { m: Item; day: string | null; first: boolean; last: boolean };
+
+/** Time and (on your messages) the tick, in the bubble's bottom corner. Over a photo it sits on a dark pill. */
+function Meta({ m, onPhoto }: { m: Item; onPhoto: boolean }) {
+  const s = useS();
+  const tick = m.fromMe ? tickOf(m) : null;
+  const base = onPhoto ? '#FFFFFF' : m.fromMe ? 'rgba(255,255,255,0.75)' : undefined;
+  return (
+    <View style={[s.meta, onPhoto && s.metaOnPhoto]}>
+      <Text style={[s.metaText, base ? { color: base } : null]}>{clock(m.at)}</Text>
+      {tick && tick !== 'failed' ? (
+        <Icon name={tick === 'sending' ? 'time-outline' : tick === 'sent' ? 'checkmark' : 'checkmark-done'} size={14}
+          color={tick === 'read' ? '#7DD3FC' : base ?? '#FFFFFF'} />
+      ) : null}
+    </View>
+  );
+}
 
 function Bubble({ row, onRetry, onOpenImage }: { row: Row; onRetry: () => void; onOpenImage: (uri: string) => void }) {
   const { colors } = useTheme();
@@ -72,7 +115,6 @@ function Bubble({ row, onRetry, onOpenImage }: { row: Row; onRetry: () => void; 
   const { m } = row;
   const mine = m.fromMe;
   const failed = m.pending === 'failed';
-  const st = row.stamp ? stamp(m.at) : null;
   const photo = m.localUri ?? assetUrl(m.image);
   // Inside a group the corners facing the sender's side tighten.
   const corners = mine
@@ -80,24 +122,32 @@ function Bubble({ row, onRetry, onOpenImage }: { row: Row; onRetry: () => void; 
     : { borderTopLeftRadius: row.first ? 20 : 6, borderBottomLeftRadius: row.last ? 20 : 6 };
   return (
     <View style={{ marginTop: row.first ? 10 : 2 }}>
-      {st ? (
-        <Text style={s.stamp}>{st.day} {st.time}</Text>
-      ) : null}
+      {row.day ? <View style={s.dayWrap}><Text style={s.day}>{row.day}</Text></View> : null}
       <View style={[s.bubbleRow, mine ? s.rowMine : s.rowTheirs]}>
         <PressableScale disabled={!failed && !photo} onPress={failed ? onRetry : () => photo && onOpenImage(photo)} scaleTo={0.97} haptic={failed}
           accessibilityRole={failed || photo ? 'button' : undefined}
-          accessibilityLabel={`${mine ? 'You' : 'They'} ${photo ? 'sent a photo' : `said: ${m.body}`}. ${clock(new Date(m.at))}${failed ? '. Not delivered, tap to retry' : photo ? '. Tap to view' : ''}`}
+          accessibilityLabel={`${mine ? 'You' : 'They'} ${photo ? 'sent a photo' : `said: ${m.body}`}. ${clock(m.at)}${mine ? `. ${TICK_LABEL[tickOf(m)]}` : ''}${photo && !failed ? '. Tap to view' : ''}`}
           wrapStyle={s.bubbleWrap}
-          style={[m.pending === 'sending' && { opacity: 0.6 }]}>
+          style={[m.pending === 'sending' && { opacity: 0.75 }]}>
           <View style={[s.bubble, mine ? s.mine : s.theirs, corners, photo && s.photoBubble]}>
-            {photo ? <Image source={{ uri: photo }} style={[s.photo, corners]} resizeMode="cover" /> : null}
-            {m.body ? <Text style={[s.text, mine && s.textMine, photo && s.caption]} selectable>{m.body}</Text> : null}
-            {m.pending === 'sending' && photo ? <ActivityIndicator color="#fff" style={s.photoSpin} /> : null}
+            {photo ? (
+              <View>
+                <Image source={{ uri: photo }} style={[s.photo, corners]} resizeMode="cover" />
+                {m.pending === 'sending' ? <ActivityIndicator color="#fff" style={s.photoSpin} /> : null}
+                {!m.body ? <Meta m={m} onPhoto /> : null}
+              </View>
+            ) : null}
+            {m.body ? (
+              <View style={photo ? s.caption : null}>
+                <Text style={[s.text, mine && s.textMine]} selectable>{m.body}</Text>
+                <Meta m={m} onPhoto={false} />
+              </View>
+            ) : null}
           </View>
         </PressableScale>
         {failed ? <Icon name="alert-circle" size={22} color={colors.error} style={{ marginLeft: 8 }} /> : null}
       </View>
-      {row.status ? <Text style={[s.status, failed && { color: colors.error }]} accessibilityLiveRegion="polite">{row.status}</Text> : null}
+      {failed ? <Text style={[s.status, { color: colors.error }]} accessibilityLiveRegion="polite">Not delivered · tap to retry</Text> : null}
     </View>
   );
 }
@@ -116,10 +166,12 @@ export function ChatScreen() {
   const { conversation: initial } = useRoute<RouteProp<AppStackParams, 'Chat'>>().params;
   const cid = initial.id;
   const [conv, setConv] = useState(initial);
-  const [items, setItems] = useState<Item[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cached = threadCache.get(cid);
+  const [items, setItems] = useState<Item[]>(() => cached?.items ?? []);
+  const [loading, setLoading] = useState(!cached);
   const [error, setError] = useState<ApiError | null>(null);
-  const [hasMore, setHasMore] = useState(false);
+  const [hasMore, setHasMore] = useState(cached?.hasMore ?? false);
+  const itemsRef = useRef<Item[]>(items);
   const [loadingMore, setLoadingMore] = useState(false);
   const [text, setText] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
@@ -137,34 +189,61 @@ export function ChatScreen() {
     return () => { show.remove(); hide.remove(); };
   }, []);
 
-  const load = useCallback(async () => {
+  // Remember the thread (without unsent messages) so reopening it is instant.
+  useEffect(() => {
+    itemsRef.current = items;
+    threadCache.set(cid, { items: items.filter((m) => !m.pending), hasMore });
+  }, [cid, items, hasMore]);
+
+  /**
+   * Fetches the newest page and merges it in: used on open, after a reconnect and when the app comes back to the
+   * foreground, so nothing sent while we were away is missed and receipts catch up. Shows a spinner only when
+   * there is nothing on screen yet.
+   */
+  const sync = useCallback(async () => {
     try {
       const [page, c] = await Promise.all([getMessages(cid), getConversation(cid)]);
-      setItems((prev) => [...page.messages, ...prev.filter((m) => m.pending)]); // keep anything still unsent
-      setHasMore(page.hasMore);
+      const known = itemsRef.current;
+      const overlaps = page.messages.some((m) => known.some((x) => x.id === m.id));
+      if (!overlaps) {
+        // First open, or more was missed than one page: start from this page (keep anything still unsent).
+        setItems((cur) => [...page.messages, ...cur.filter((m) => m.pending)]);
+        setHasMore(page.hasMore);
+      } else {
+        setItems((cur) => page.messages.reduce(upsert, cur));
+      }
       setConv(c);
+      setError(null);
     } catch (e) {
-      setError(asError(e));
+      if (!itemsRef.current.length) setError(asError(e));
     } finally {
       setLoading(false);
     }
   }, [cid]);
-  useEffect(() => { void load(); }, [load]);
-  const retryLoad = () => { setLoading(true); setError(null); void load(); };
+  useEffect(() => { void sync(); }, [sync]);
+  const retryLoad = () => { setLoading(true); setError(null); void sync(); };
 
   useEffect(() => {
     const offs = [
       onEvent<MessageNewEvent>('message:new', ({ conversationId, message }) => {
         if (conversationId !== cid) return;
-        setItems((prev) => merge(prev, message));
+        setItems((prev) => upsert(prev, message));
         if (!message.fromMe) void markConversationRead(cid).catch(() => {}); // we're looking at it
       }),
-      onEvent<MessageReadEvent>('message:read', ({ conversationId }) => {
-        if (conversationId === cid) setItems((prev) => prev.map((m) => (m.fromMe && !m.pending ? { ...m, read: true } : m)));
+      onEvent<MessageDeliveredEvent>('message:delivered', ({ conversationId, ids }) => {
+        if (conversationId !== cid) return;
+        const set = new Set(ids);
+        setItems((prev) => prev.map((m) => (set.has(m.id) ? { ...m, delivered: true } : m)));
       }),
+      onEvent<MessageReadEvent>('message:read', ({ conversationId }) => {
+        if (conversationId === cid) setItems((prev) => prev.map((m) => (m.fromMe && !m.pending ? { ...m, delivered: true, read: true } : m)));
+      }),
+      // Back online after a drop: fetch what arrived meanwhile.
+      onEvent('connect', () => void sync()),
     ];
-    return () => offs.forEach((off) => off());
-  }, [cid]);
+    const app = AppState.addEventListener('change', (st) => { if (st === 'active') void sync(); });
+    return () => { offs.forEach((off) => off()); app.remove(); };
+  }, [cid, sync]);
 
   const loadOlder = async () => {
     const oldest = items.find((m) => !m.pending);
@@ -179,35 +258,43 @@ export function ChatScreen() {
     }
   };
 
+  // The message shows at once; the server's copy (from the reply or the live event, whichever is first) replaces it
+  // by clientId. A retry reuses the clientId, so the server never stores it twice.
   const send = async (raw: string, retryId?: string) => {
     const body = raw.trim();
     if (!body) return;
-    const localId = retryId ?? tempId();
+    const localId = retryId ?? newClientId();
     setNotice(null);
     if (retryId) setItems((prev) => prev.map((m) => (m.id === retryId ? { ...m, pending: 'sending' } : m)));
     else {
-      setItems((prev) => [...prev, { id: localId, body, fromMe: true, at: new Date().toISOString(), read: false, pending: 'sending' }]);
+      setItems((prev) => [...prev, { id: localId, clientId: localId, body, fromMe: true, at: new Date().toISOString(), read: false, pending: 'sending' }]);
       setText('');
     }
     try {
-      const m = await sendMessage(cid, body);
-      // The live copy may have beaten the response here; either way end with exactly one real message.
-      setItems((prev) => (prev.some((x) => x.id === m.id) ? prev.filter((x) => x.id !== localId) : prev.map((x) => (x.id === localId ? m : x))));
+      const m = await sendMessage(cid, body, localId);
+      setItems((prev) => upsert(prev, { ...m, clientId: localId }));
     } catch (e) {
+      if (isBlockedWords(e)) {
+        // Not sent: take the bubble away, give the text back to edit, and say why.
+        setItems((prev) => prev.filter((x) => x.id !== localId));
+        setText((cur) => cur || body);
+        setNotice(asError(e).message);
+        return;
+      }
       setItems((prev) => prev.map((x) => (x.id === localId ? { ...x, pending: 'failed' } : x)));
       setNotice(asError(e).message);
     }
   };
 
-  // Photos show straight away from the local file; retry re-uploads the same file.
-  const sendPhoto = async (uri: string, retryId?: string) => {
-    const localId = retryId ?? tempId();
+  // Photos show straight away from the local file; retry re-uploads the same file with the same clientId.
+  const sendPhoto = async (uri: string, mimeType: string | null, retryId?: string) => {
+    const localId = retryId ?? newClientId();
     setNotice(null);
     if (retryId) setItems((prev) => prev.map((m) => (m.id === retryId ? { ...m, pending: 'sending' } : m)));
-    else setItems((prev) => [...prev, { id: localId, body: '', image: null, localUri: uri, fromMe: true, at: new Date().toISOString(), read: false, pending: 'sending' }]);
+    else setItems((prev) => [...prev, { id: localId, clientId: localId, body: '', image: null, localUri: uri, mimeType, fromMe: true, at: new Date().toISOString(), read: false, pending: 'sending' }]);
     try {
-      const m = await sendImage(cid, uri);
-      setItems((prev) => (prev.some((x) => x.id === m.id) ? prev.filter((x) => x.id !== localId) : prev.map((x) => (x.id === localId ? m : x))));
+      const m = await sendImage(cid, uri, localId, mimeType);
+      setItems((prev) => upsert(prev, { ...m, clientId: localId }));
     } catch (e) {
       setItems((prev) => prev.map((x) => (x.id === localId ? { ...x, pending: 'failed' } : x)));
       setNotice(asError(e).message);
@@ -229,7 +316,10 @@ export function ChatScreen() {
       }
       const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.7 };
       const r = source === 'camera' ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
-      if (!r.canceled && r.assets?.[0]) void sendPhoto(r.assets[0].uri);
+      if (!r.canceled && r.assets?.[0]) {
+        const p = await preparePhoto(r.assets[0]);
+        void sendPhoto(p.uri, p.mimeType);
+      }
     } catch {
       setNotice('Could not use that photo. Please try again.');
     }
@@ -242,22 +332,19 @@ export function ChatScreen() {
     try { await startCall(conv.vehicle.id); } catch (e) { setNotice(e instanceof Error && e.message ? e.message : 'Something went wrong. Please try again.'); } finally { setCalling(false); }
   };
 
-  // Grouping, stamps and the status line are worked out in time order, then flipped for the inverted list.
+  // Grouping and day dividers are worked out in time order, then flipped for the inverted list.
   const rows = useMemo<Row[]>(() => {
-    const lastMine = [...items].reverse().find((m) => m.fromMe && !m.pending)?.id;
     const t = (m: Item) => new Date(m.at).getTime();
+    const sameDay = (a: Item, b: Item) => new Date(a.at).toDateString() === new Date(b.at).toDateString();
     return items.map((m, i) => {
       const prev = items[i - 1];
       const next = items[i + 1];
-      const isStamp = !prev || t(m) - t(prev) >= STAMP_MS || new Date(prev.at).toDateString() !== new Date(m.at).toDateString();
-      const nextStamp = !!next && (t(next) - t(m) >= STAMP_MS || new Date(next.at).toDateString() !== new Date(m.at).toDateString());
-      const status = m.pending === 'failed' ? 'Not Delivered' : m.pending === 'sending' ? 'Sending…' : m.id === lastMine ? (m.read ? 'Read' : 'Delivered') : null;
+      const newDay = !prev || !sameDay(prev, m);
       return {
         m,
-        stamp: isStamp,
-        first: isStamp || !prev || prev.fromMe !== m.fromMe || t(m) - t(prev) > GROUP_MS,
-        last: !next || nextStamp || next.fromMe !== m.fromMe || t(next) - t(m) > GROUP_MS || !!status,
-        status,
+        day: newDay ? dayLabel(m.at) : null,
+        first: newDay || prev.fromMe !== m.fromMe || t(m) - t(prev) > GROUP_MS,
+        last: !next || !sameDay(m, next) || next.fromMe !== m.fromMe || t(next) - t(m) > GROUP_MS || m.pending === 'failed',
       };
     }).reverse();
   }, [items]);
@@ -315,7 +402,7 @@ export function ChatScreen() {
                 keyExtractor={(r) => r.m.id}
                 renderItem={({ item }) => (
                   <Bubble row={item} onOpenImage={setViewer}
-                    onRetry={() => void (item.m.localUri ? sendPhoto(item.m.localUri, item.m.id) : send(item.m.body, item.m.id))} />
+                    onRetry={() => void (item.m.localUri ? sendPhoto(item.m.localUri, item.m.mimeType ?? null, item.m.id) : send(item.m.body, item.m.id))} />
                 )}
                 contentContainerStyle={s.list}
                 onEndReached={loadOlder}
@@ -418,7 +505,11 @@ const useS = makeStyles(({ colors, glass }) => ({
     paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, backgroundColor: glass.fill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border,
   },
   privacyText: { color: colors.muted, fontSize: 11.5 },
-  stamp: { alignSelf: 'center', color: colors.link, fontSize: 11.5, fontWeight: '500', marginTop: 12, marginBottom: 10 },
+  dayWrap: { alignSelf: 'center', marginTop: 12, marginBottom: 10, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999, backgroundColor: colors.tile, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  day: { color: colors.muted, fontSize: 11.5, fontWeight: '600' },
+  meta: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end', gap: 3, marginTop: 2, marginBottom: -2 },
+  metaOnPhoto: { position: 'absolute', right: 8, bottom: 8, marginTop: 0, marginBottom: 0, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, backgroundColor: 'rgba(0,0,0,0.45)' },
+  metaText: { fontSize: 11, color: colors.muted, fontVariant: ['tabular-nums'] },
   bubbleRow: { flexDirection: 'row', alignItems: 'center' },
   rowMine: { justifyContent: 'flex-end' },
   rowTheirs: { justifyContent: 'flex-start' },

@@ -1,3 +1,6 @@
+import { Platform } from 'react-native';
+import { fetch as expoFetch } from 'expo/fetch';
+import { File } from 'expo-file-system';
 import { API_URL } from '../config';
 import { tokenStorage } from '../auth/tokenStorage';
 
@@ -48,19 +51,39 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
 /** Absolute URL for a server-relative path such as /uploads/avatars/x.jpg */
 export const assetUrl = (path: string | null | undefined) => (path ? (/^https?:/.test(path) ? path : API_URL + path) : null);
 
-/** Uploads a local image (file/blob URI from the picker) as raw bytes. */
-export async function uploadImage(path: string, uri: string): Promise<any> {
-  let res: Response;
+const typeFromUri = (uri: string) => {
+  const ext = uri.split('?')[0].split('.').pop()?.toLowerCase();
+  return ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+};
+
+/**
+ * Uploads a local image (file URI on a phone, blob URI on web) as raw bytes. On phones the bytes are read with
+ * expo-file-system and sent with Expo's fetch: React Native's built-in fetch can't reliably send a Blob body
+ * (on Android it often uploads nothing), which made photo sending fail.
+ */
+export async function uploadImage(path: string, uri: string, mimeType?: string | null): Promise<any> {
+  let res: { ok: boolean; status: number; json(): Promise<any> };
+  const token = await tokenStorage.get();
+  const auth: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 60_000);
   try {
-    const blob = await (await fetch(uri)).blob();
-    const token = await tokenStorage.get();
-    res = await fetch(API_URL + path, {
-      method: 'PUT',
-      headers: { 'Content-Type': blob.type || 'image/jpeg', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      body: blob,
-    });
+    if (Platform.OS === 'web') {
+      const blob = await (await fetch(uri)).blob();
+      res = await fetch(API_URL + path, {
+        method: 'PUT', headers: { 'Content-Type': blob.type || mimeType || 'image/jpeg', ...auth }, body: blob, signal: ctrl.signal,
+      });
+    } else {
+      const bytes = new Uint8Array(await new File(uri).arrayBuffer());
+      if (!bytes.length) throw new Error('empty file');
+      res = await expoFetch(API_URL + path, {
+        method: 'PUT', headers: { 'Content-Type': mimeType || typeFromUri(uri), ...auth }, body: bytes, signal: ctrl.signal,
+      });
+    }
   } catch {
     throw new ApiError(0, NETWORK_ERROR);
+  } finally {
+    clearTimeout(t);
   }
   let data: any = {};
   try { data = await res.json(); } catch { /* ignore */ }

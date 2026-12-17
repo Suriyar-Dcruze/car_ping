@@ -8,6 +8,7 @@ import vehicleRoutes from './routes/vehicles.js';
 import messageRoutes from './routes/messages.js';
 import adminRoutes from './routes/admin.js';
 import { calls, etag, home, notifications } from './routes/misc.js';
+import { tagPage } from './routes/tagPage.js';
 import { UPLOAD_ROOT } from './services/avatar.js';
 import { fileURLToPath } from 'node:url';
 
@@ -26,6 +27,8 @@ export function createApp() {
     express.static(UPLOAD_ROOT, { index: false, dotfiles: 'deny', maxAge: '1h' }));
 
   app.get('/health', (_req, res) => res.json({ ok: true }));
+  // Sticker QR links: other cameras land on an "install the app" page; only the app's scanner reads the code.
+  app.use(tagPage);
   app.use('/api/auth', authRoutes);
   app.use('/api/user', userRoutes);
   app.use('/api/vehicles', vehicleRoutes);

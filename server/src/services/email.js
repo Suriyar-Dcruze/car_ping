@@ -3,9 +3,19 @@ import { config } from '../config.js';
 
 let transport = null;
 const smtp = () => {
-  const { host, port, user, pass } = config.smtp;
+  const { host, port, user, pass, useSsl, useTls, timeoutMs } = config.smtp;
   if (!host || !user || !pass) throw new Error('SMTP is not configured');
-  transport ??= nodemailer.createTransport({ host, port, secure: port === 465, auth: { user, pass } });
+  const secure = useSsl ?? port === 465;
+  transport ??= nodemailer.createTransport({
+    host,
+    port,
+    secure,
+    requireTLS: !secure && useTls,
+    auth: { user, pass },
+    connectionTimeout: timeoutMs,
+    greetingTimeout: timeoutMs,
+    socketTimeout: timeoutMs,
+  });
   return transport;
 };
 
