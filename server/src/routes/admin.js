@@ -3,6 +3,9 @@ import { pool } from '../db.js';
 import { requireAdmin } from '../middleware/auth.js';
 import { ApiError } from '../utils/errors.js';
 import { deleteAvatar, deleteChatImage } from '../services/avatar.js';
+import { notify } from '../services/notify.js';
+import { stickerSvg } from '../services/sticker.js';
+import { cancelOrder, loadOrders, ORDER_STATUSES, orderNumber } from './shop.js';
 
 const router = Router();
 router.use(requireAdmin);
@@ -190,6 +193,71 @@ router.delete('/users/:id', wrap(async (req, res) => {
   await deleteAvatar(avatar);
   await Promise.all(images.map((m) => deleteChatImage(m.image_path)));
   res.json({ success: true });
+}));
+
+// ---------- Shop orders ----------
+
+// Newest first; optional ?status= filter and ?q= (order number, name, phone, city, plate).
+router.get('/orders', wrap(async (req, res) => {
+  const status = ORDER_STATUSES.includes(req.query.status) ? req.query.status : null;
+  const q = String(req.query.q || '').trim().slice(0, 40);
+  const idFromNumber = /^cp0*(\d{1,18})$/i.exec(q)?.[1] ?? null;
+  const like = q ? `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
+  const { rows } = await pool.query(
+    `SELECT o.id FROM sticker_orders o
+      WHERE ($1::text IS NULL OR o.status = $1)
+        AND ($2::text IS NULL OR o.ship_name ILIKE $2 OR o.ship_phone ILIKE $2 OR o.ship_city ILIKE $2 OR o.id::text = $3
+             OR EXISTS (SELECT 1 FROM sticker_order_items i WHERE i.order_id = o.id AND i.registration ILIKE $2))
+      ORDER BY o.created_at DESC LIMIT 200`,
+    [status, like, idFromNumber]);
+  const orders = rows.length ? await loadOrders('id = ANY($1)', [rows.map((r) => r.id)]) : [];
+  const { rows: users } = orders.length
+    ? await pool.query('SELECT o.id, u.email, u.name FROM sticker_orders o JOIN users u ON u.id = o.user_id WHERE o.id = ANY($1)', [orders.map((o) => o.id)])
+    : { rows: [] };
+  const byId = new Map(users.map((u) => [String(u.id), { email: u.email, name: u.name }]));
+  const { rows: counts } = await pool.query('SELECT status, COUNT(*)::int AS n FROM sticker_orders GROUP BY status');
+  res.json({
+    orders: orders.map((o) => ({ ...o, customer: byId.get(o.id) ?? null })),
+    counts: Object.fromEntries(counts.map((c) => [c.status, c.n])),
+  });
+}));
+
+const NEXT = { placed: ['printed', 'cancelled'], printed: ['shipped', 'cancelled'], shipped: ['delivered'], delivered: [], cancelled: [] };
+const STATUS_TEXT = {
+  printed: 'Your stickers are printed and being packed.',
+  shipped: 'Your stickers are on the way. Pay cash when they arrive.',
+  delivered: 'Your stickers were delivered. Stick them on and you’re set!',
+  cancelled: 'Your sticker order was cancelled. Contact support if this is unexpected.',
+};
+
+// Moves an order one step along placed -> printed -> shipped -> delivered (or cancels it) and tells the customer.
+router.patch('/orders/:id', wrap(async (req, res) => {
+  if (!/^\d{1,18}$/.test(req.params.id)) throw new ApiError(404, 'Order not found');
+  const to = String(req.body?.status ?? '');
+  const { rows: [o] } = await pool.query('SELECT id, user_id, status FROM sticker_orders WHERE id = $1', [req.params.id]);
+  if (!o) throw new ApiError(404, 'Order not found');
+  if (!NEXT[o.status]?.includes(to)) throw new ApiError(409, `A ${o.status} order can’t be marked ${to}`);
+  if (to === 'cancelled') await cancelOrder(o.id);
+  else await pool.query('UPDATE sticker_orders SET status = $2, updated_at = now(), status_changed_at = now() WHERE id = $1', [o.id, to]);
+  await notify(o.user_id, 'notification', `Order ${orderNumber(o.id)} ${to}`, STATUS_TEXT[to]);
+  const [order] = await loadOrders('id = $1', [o.id]);
+  res.json({ success: true, order });
+}));
+
+// Print-ready stickers for an order: one SVG per physical sticker (copies repeated), 50 x 70 mm each.
+router.get('/orders/:id/print', wrap(async (req, res) => {
+  if (!/^\d{1,18}$/.test(req.params.id)) throw new ApiError(404, 'Order not found');
+  const [order] = await loadOrders('id = $1', [req.params.id]);
+  if (!order) throw new ApiError(404, 'Order not found');
+  const stickers = [];
+  for (const it of order.items) {
+    if (it.kind === 'vehicle') {
+      for (let i = 0; i < it.quantity; i++) stickers.push(stickerSvg({ code: it.code, label: it.registration, background: it.background, accent: it.accent }));
+    } else {
+      for (const code of it.codes) stickers.push(stickerSvg({ code, label: code, background: it.background, accent: it.accent }));
+    }
+  }
+  res.json({ order, stickers });
 }));
 
 export default router;

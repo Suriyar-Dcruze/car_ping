@@ -272,7 +272,7 @@
 
   // ---------- Routing ----------
   function show(page) {
-    for (const id of ['analytics', 'users', 'user']) $(id).hidden = id !== page;
+    for (const id of ['analytics', 'users', 'user', 'orders']) $(id).hidden = id !== page;
     const tab = page === 'user' ? 'users' : page;
     document.querySelectorAll('.nav a').forEach((a) => a.classList.toggle('on', a.dataset.tab === tab));
     window.scrollTo(0, 0);
@@ -281,9 +281,96 @@
     if (!token || $('shell').hidden) return;
     const h = location.hash;
     const m = /^#\/users\/(\d+)$/.exec(h);
-    if (m) { show('user'); loadUser(m[1]); } else if (h.startsWith('#/users')) { show('users'); loadUsers(); } else { show('analytics'); loadStats(); }
+    if (m) { show('user'); loadUser(m[1]); } else if (h.startsWith('#/users')) { show('users'); loadUsers(); }
+    else if (h.startsWith('#/orders')) { show('orders'); loadOrders(); } else { show('analytics'); loadStats(); }
   }
   window.addEventListener('hashchange', route);
+
+  // ---------- Shop orders ----------
+  const rupees = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
+  const STATUS = { placed: ['Placed', 'warn'], printed: ['Printed', 'info'], shipped: ['Shipped', 'info'], delivered: ['Delivered', 'good'], cancelled: ['Cancelled', 'bad'] };
+  // What the team can do next with an order (mirrors the server's allowed moves).
+  const NEXT = { placed: [['printed', 'Mark printed'], ['cancelled', 'Cancel']], printed: [['shipped', 'Mark shipped'], ['cancelled', 'Cancel']], shipped: [['delivered', 'Mark delivered']], delivered: [], cancelled: [] };
+  let orderStatus = '';
+  let orderQuery = '';
+  document.querySelectorAll('.status-seg button').forEach((b) => b.addEventListener('click', () => { orderStatus = b.dataset.status; loadOrders(); }));
+  $('orderSearchForm').addEventListener('submit', (e) => { e.preventDefault(); orderQuery = $('orderSearch').value.trim(); loadOrders(); });
+
+  async function loadOrders() {
+    document.querySelectorAll('.status-seg button').forEach((b) => b.classList.toggle('on', b.dataset.status === orderStatus));
+    const list = $('orderList');
+    let r;
+    try { r = await api(`/api/admin/orders?status=${encodeURIComponent(orderStatus)}&q=${encodeURIComponent(orderQuery)}`); } catch (e) { list.innerHTML = `<p class="error-box">${esc(e.message)}</p>`; return; }
+    document.querySelectorAll('.status-seg button').forEach((b) => {
+      const n = b.dataset.status ? r.counts[b.dataset.status] || 0 : Object.values(r.counts).reduce((a, x) => a + x, 0);
+      b.textContent = `${b.textContent.replace(/\s·\s\d+$/, '')} · ${n}`;
+    });
+    if (!r.orders.length) { list.innerHTML = `<div class="card empty">${orderQuery || orderStatus ? 'No orders match.' : 'No orders yet. They appear here when customers check out in the Shop.'}</div>`; return; }
+    list.innerHTML = r.orders.map((o) => {
+      const [label, tone] = STATUS[o.status] || [o.status, 'neutral'];
+      const copies = o.items.reduce((n, i) => n + i.quantity, 0);
+      const items = o.items.map((i) => `
+        <div class="o-item">
+          <span class="o-swatch" style="background:${esc(i.background)};border-color:${esc(i.accent)}" title="Background ${esc(i.background)} · accent ${esc(i.accent)}"></span>
+          <div><b>${i.quantity} × ${i.kind === 'vehicle' ? `<span class="plate">${esc(i.registration)}</span>` : 'Blank'}</b>
+          <div class="muted mono small">${esc(i.kind === 'vehicle' ? i.code : i.codes.join(', '))}</div></div>
+          <span class="muted">${rupees(i.unitPrice * i.quantity)}</span>
+        </div>`).join('');
+      const actions = NEXT[o.status].map(([to, text]) => `<button type="button" class="soft-btn ${to === 'cancelled' ? 'danger' : ''}" data-to="${to}">${esc(text)}</button>`).join('');
+      return `
+      <article class="card order" data-id="${esc(o.id)}" data-number="${esc(o.number)}">
+        <div class="o-head">
+          <div><div class="o-no mono">${esc(o.number)}</div><div class="muted small">${esc(fmtDateTime(o.createdAt))} · ${copies} sticker${copies === 1 ? '' : 's'}</div></div>
+          <span class="pill ${tone}">${esc(label)}</span>
+        </div>
+        <div class="o-body">
+          <div class="o-items">${items}</div>
+          <div class="o-ship">
+            <div><b>${esc(o.address.name)}</b> · <span class="mono">+91 ${esc(o.address.phone)}</span></div>
+            <div class="muted">${esc(o.address.line1)}, ${esc(o.address.city)}, ${esc(o.address.state)} ${esc(o.address.pincode)}</div>
+            ${o.customer ? `<div class="muted small">Account: ${esc(o.customer.name || '')} ${esc(o.customer.email || '')}</div>` : ''}
+            <div class="o-total">Collect <b>${rupees(o.total)}</b> <span class="muted small">(${rupees(o.subtotal)} + ${o.delivery ? rupees(o.delivery) : 'free'} delivery)</span></div>
+          </div>
+        </div>
+        <div class="o-actions">
+          ${o.status === 'cancelled' ? '' : '<button type="button" class="soft-btn" data-print><i class="mdi" aria-hidden="true">&#xf042a;</i>Print stickers</button>'}
+          ${actions}
+        </div>
+      </article>`;
+    }).join('');
+    list.querySelectorAll('.order').forEach((card) => {
+      card.querySelector('[data-print]')?.addEventListener('click', () => printOrder(card.dataset.id, card.dataset.number));
+      card.querySelectorAll('[data-to]').forEach((btn) => btn.addEventListener('click', async () => {
+        const to = btn.dataset.to;
+        if (to === 'cancelled' && !confirm(`Cancel order ${card.dataset.number}? The customer is notified and its blank sticker codes are released.`)) return;
+        card.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+        try { await api(`/api/admin/orders/${card.dataset.id}`, { method: 'PATCH', body: JSON.stringify({ status: to }) }); loadOrders(); }
+        catch (err) { alert(err.message); card.querySelectorAll('button').forEach((b) => { b.disabled = false; }); }
+      }));
+    });
+  }
+
+  // Opens a printable A4 sheet of the order's stickers (50 x 70 mm each, vector). Print it, or "Save as PDF" for the printer.
+  async function printOrder(id, number) {
+    const w = window.open('', '_blank'); // opened straight away so the browser doesn't block it as a pop-up
+    if (!w) { alert('Please allow pop-ups for this site to print stickers.'); return; }
+    w.document.write('<p style="font:16px sans-serif;padding:20px">Preparing stickers…</p>');
+    let r;
+    try { r = await api(`/api/admin/orders/${id}/print`); } catch (e) { w.document.body.textContent = e.message; return; }
+    w.document.open();
+    w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(number)} stickers</title><style>
+      @page { size: A4; margin: 10mm; }
+      body { margin: 0; font-family: system-ui, sans-serif; color: #141B2D; }
+      .bar { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid #ddd; }
+      .bar button { font: 600 14px system-ui; padding: 8px 16px; border-radius: 999px; border: 0; background: #1B2F5B; color: #fff; cursor: pointer; }
+      .sheet { display: flex; flex-wrap: wrap; gap: 4mm; padding: 6mm; }
+      .sheet svg { width: 50mm; height: 70mm; break-inside: avoid; }
+      @media print { .bar { display: none; } .sheet { padding: 0; } }
+    </style></head><body><div class="bar"><b>${esc(number)}</b><span>${r.stickers.length} sticker${r.stickers.length === 1 ? '' : 's'} · 50 × 70 mm</span><button id="p" type="button">Print</button></div>
+    <div class="sheet">${r.stickers.join('')}</div></body></html>`);
+    w.document.close();
+    w.document.getElementById('p').addEventListener('click', () => w.print());
+  }
 
   // ---------- Analytics ----------
   let days = 30;

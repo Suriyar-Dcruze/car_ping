@@ -9,6 +9,7 @@ import messageRoutes from './routes/messages.js';
 import adminRoutes from './routes/admin.js';
 import { calls, etag, home, notifications } from './routes/misc.js';
 import { tagPage } from './routes/tagPage.js';
+import shopRoutes from './routes/shop.js';
 import { UPLOAD_ROOT } from './services/avatar.js';
 import { fileURLToPath } from 'node:url';
 
@@ -37,6 +38,7 @@ export function createApp() {
   app.use('/api/notifications', notifications);
   app.use('/api/home', home);
   app.use('/api/messages', messageRoutes);
+  app.use('/api/shop', shopRoutes);
   app.use('/api/admin', adminRoutes);
   // Admin website (analytics + user details). Data comes from /api/admin, which checks ADMIN_EMAILS.
   app.use('/admin', express.static(ADMIN_SITE, { dotfiles: 'deny', maxAge: 0 }));
