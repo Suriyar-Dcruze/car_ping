@@ -12,7 +12,8 @@
     "seed:etags": "node scripts/seed-etags.js",
     "seed:demo": "node scripts/seed-demo.js",
     "test": "DATABASE_URL=postgres://carping:carping@localhost:5433/carping_auth_test node --test --test-concurrency=1 test/*.test.js",
-    "pretest": "node scripts/prepare-test-db.js"
+    "pretest": "node scripts/prepare-test-db.js",
+    "import:uploads": "node scripts/import-uploads.js"
   },
   "engines": {
     "node": ">=20"
