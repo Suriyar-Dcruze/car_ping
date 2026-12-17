@@ -288,6 +288,7 @@
 
   // ---------- Shop orders ----------
   const rupees = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
+  const STYLE_NAMES = { classic: 'Classic', monster: 'Monster Face', neon: 'Game Over Neon' };
   const STATUS = { placed: ['Placed', 'warn'], printed: ['Printed', 'info'], shipped: ['Shipped', 'info'], delivered: ['Delivered', 'good'], cancelled: ['Cancelled', 'bad'] };
   // What the team can do next with an order (mirrors the server's allowed moves).
   const NEXT = { placed: [['printed', 'Mark printed'], ['cancelled', 'Cancel']], printed: [['shipped', 'Mark shipped'], ['cancelled', 'Cancel']], shipped: [['delivered', 'Mark delivered']], delivered: [], cancelled: [] };
@@ -312,7 +313,7 @@
       const items = o.items.map((i) => `
         <div class="o-item">
           <span class="o-swatch" style="background:${esc(i.background)};border-color:${esc(i.accent)}" title="Background ${esc(i.background)} · accent ${esc(i.accent)}"></span>
-          <div><b>${i.quantity} × ${i.kind === 'vehicle' ? `<span class="plate">${esc(i.registration)}</span>` : 'Blank'}</b>
+          <div><b>${i.quantity} × ${i.kind === 'vehicle' ? `<span class="plate">${esc(i.registration)}</span>` : 'Blank'}</b> <span class="pill plain neutral">${esc(STYLE_NAMES[i.style] || 'Classic')}</span>
           <div class="muted mono small">${esc(i.kind === 'vehicle' ? i.code : i.codes.join(', '))}</div></div>
           <span class="muted">${rupees(i.unitPrice * i.quantity)}</span>
         </div>`).join('');
