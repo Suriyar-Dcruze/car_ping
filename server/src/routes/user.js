@@ -3,6 +3,7 @@ import { saveAvatar, deleteAvatar, sniffImage, MAX_BYTES } from '../services/ava
 import { requireAuth } from '../middleware/auth.js';
 import { pool } from '../db.js';
 import { ApiError } from '../utils/errors.js';
+import { assertClean } from '../services/moderation.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -27,6 +28,7 @@ const FIELDS = {
   name: (v) => {
     const s = clean(v);
     if (!s || s.length > 50 || !/^[\p{L}][\p{L}\p{M} .'-]*$/u.test(s)) throw new ApiError(400, 'Please enter a valid name');
+    assertClean(s, 'Your name');
     return s;
   },
   pincode: (v) => {
@@ -37,16 +39,19 @@ const FIELDS = {
   state: (v) => {
     const s = clean(v);
     if (!s || s.length > 60 || !TEXT.test(s)) throw new ApiError(400, 'Please enter a valid state');
+    assertClean(s, 'State');
     return s;
   },
   city: (v) => {
     const s = clean(v);
     if (!s || s.length > 60 || !TEXT.test(s)) throw new ApiError(400, 'Please enter a valid city');
+    assertClean(s, 'City');
     return s;
   },
   address: (v) => {
     const s = clean(v);
     if (!s || s.length > 250 || !TEXT.test(s)) throw new ApiError(400, 'Please enter a valid address');
+    assertClean(s, 'Address');
     return s;
   },
 };

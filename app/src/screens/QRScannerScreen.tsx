@@ -29,6 +29,12 @@ function Pulse({ children }: { children: React.ReactNode }) {
   return <Animated.View style={{ transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [1, 1.04] }) }], opacity: v.interpolate({ inputRange: [0, 1], outputRange: [1, 0.75] }) }}>{children}</Animated.View>;
 }
 
+/** A Carping sticker holds a `/t/<code>` link (or, on older stickers, just the code). Anything else isn't ours. */
+const isCarpingQr = (data: string) => {
+  const t = data.trim();
+  try { return /^\/t\/[A-Za-z0-9-]{6,64}\/?$/.test(new URL(t).pathname); } catch { return /^[A-Za-z0-9-]{6,64}$/.test(t); }
+};
+
 export function QRScannerScreen() {
   const nav = useNavigation<any>();
   const purpose = useRoute<RouteProp<AppStackParams, 'QRScanner'>>().params?.purpose;
@@ -79,6 +85,7 @@ export function QRScannerScreen() {
           locked.current = true;
           if (purpose === 'activate') { nav.navigate('ActivateQR', { code: data }); return; }
           setResult(data);
+          if (!isCarpingQr(data)) { setError('This is not a Carping QR code.'); return; }
           setLooking(true);
           setError(null);
           lookupEtag(data)

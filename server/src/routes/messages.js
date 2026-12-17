@@ -1,13 +1,14 @@
 import express, { Router } from 'express';
-import { saveChatImage, sniffImage, MAX_BYTES } from '../services/avatar.js';
+import { deleteChatImage, saveChatImage, sniffImage, MAX_BYTES } from '../services/avatar.js';
 import rateLimit from 'express-rate-limit';
 import { config } from '../config.js';
 import { ApiError } from '../utils/errors.js';
 import { maskName } from './vehicles.js';
-import { emitToUser, isUserOnline } from '../realtime.js';
+import { emitToUser, emitToUserWithAck, isUserOnline, onSocketConnection } from '../realtime.js';
 import { notify } from '../services/notify.js';
 import { pool } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
+import { assertClean } from '../services/moderation.js';
 
 /**
  * Private chat with a vehicle's owner. Each side only ever sees the other's masked name and the vehicle number;
@@ -31,7 +32,18 @@ const toConversation = (r, me) => {
     unread: Number(r.unread ?? 0),
   };
 };
-const toMessage = (m, me) => ({ id: String(m.id), body: m.body, image: m.image_path ?? null, fromMe: String(m.sender_id) === String(me), at: m.created_at, read: !!m.read_at });
+// `at` is the server's time (ISO, UTC); the app shows it in the viewer's local time. clientId goes back to the sender
+// only, so their app can swap its "sending" copy for this one.
+const toMessage = (m, me) => {
+  const fromMe = String(m.sender_id) === String(me);
+  return {
+    id: String(m.id), body: m.body, image: m.image_path ?? null, fromMe, at: m.created_at,
+    delivered: !!(m.delivered_at || m.read_at), read: !!m.read_at,
+    ...(fromMe && m.client_id ? { clientId: m.client_id } : {}),
+  };
+};
+const CLIENT_ID = /^[A-Za-z0-9-]{8,64}$/;
+const parseClientId = (v) => (typeof v === 'string' && CLIENT_ID.test(v) ? v : null);
 
 const CONVERSATION_SQL = `
   SELECT c.*, o.name AS owner_name, st.name AS starter_name,
@@ -53,7 +65,8 @@ async function participantConversation(id, me) {
 /** Marks the other side's messages read and tells them (blue ticks). */
 async function markRead(c, me) {
   const { rowCount } = await pool.query(
-    'UPDATE messages SET read_at = now() WHERE conversation_id = $1 AND sender_id <> $2 AND read_at IS NULL', [c.id, me]);
+    `UPDATE messages SET read_at = now(), delivered_at = COALESCE(delivered_at, now())
+     WHERE conversation_id = $1 AND sender_id <> $2 AND read_at IS NULL`, [c.id, me]);
   if (rowCount) {
     const other = String(c.owner_id) === String(me) ? c.starter_id : c.owner_id;
     emitToUser(other, 'message:read', { conversationId: String(c.id) });
@@ -143,37 +156,58 @@ const sendLimiter = rateLimit({
   handler: (_req, res) => res.status(429).json({ success: false, message: 'You are sending messages too quickly. Please wait a moment' }),
 });
 
-/** Stores a message (text and/or photo), pushes it live to both sides and leaves a notification if the other is away. */
-async function deliver(c, me, body, imagePath) {
+/** Tells a sender that some of their messages reached the other person's app (double tick). */
+const emitDelivered = (senderId, conversationId, ids) =>
+  emitToUser(senderId, 'message:delivered', { conversationId: String(conversationId), ids: ids.map(String) });
+
+/**
+ * Stores a message (text and/or photo), pushes it live to both sides and leaves a notification if the other is away.
+ * The same clientId sent twice (retry / reconnect) returns the first copy and is not delivered again.
+ */
+async function deliver(c, me, body, imagePath, clientId = null) {
   const other = String(c.owner_id) === String(me) ? c.starter_id : c.owner_id;
   const { rows } = await pool.query(
-    'INSERT INTO messages (conversation_id, sender_id, body, image_path) VALUES ($1, $2, $3, $4) RETURNING *', [c.id, me, body, imagePath]);
+    `INSERT INTO messages (conversation_id, sender_id, body, image_path, client_id) VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (sender_id, client_id) WHERE client_id IS NOT NULL DO NOTHING RETURNING *`,
+    [c.id, me, body, imagePath, clientId]);
+  if (!rows[0]) {
+    const { rows: dup } = await pool.query('SELECT * FROM messages WHERE sender_id = $1 AND client_id = $2', [me, clientId]);
+    if (String(dup[0].conversation_id) !== String(c.id)) throw new ApiError(409, 'Please try sending again');
+    return toMessage(dup[0], me);
+  }
   await pool.query('UPDATE conversations SET last_message_at = now() WHERE id = $1', [c.id]);
   const m = rows[0];
+  const conversationId = String(c.id);
 
   // Live to both sides (the sender's other devices too); each gets fromMe from their own point of view.
-  emitToUser(me, 'message:new', { conversationId: String(c.id), message: toMessage(m, me) });
-  emitToUser(other, 'message:new', { conversationId: String(c.id), message: toMessage(m, other) });
+  emitToUser(me, 'message:new', { conversationId, message: toMessage(m, me) });
+  // The recipient's app acknowledges on arrival: that is the "delivered" receipt. Not awaited, so the sender's
+  // reply doesn't wait on the other phone.
+  void emitToUserWithAck(other, 'message:new', { conversationId, message: toMessage(m, other) }).then(async (acks) => {
+    if (!acks.length) return;
+    const { rowCount } = await pool.query('UPDATE messages SET delivered_at = now() WHERE id = $1 AND delivered_at IS NULL', [m.id]);
+    if (rowCount) emitDelivered(me, conversationId, [m.id]);
+  }).catch(() => {});
 
   // App closed: leave one notification per unread streak so a chatty sender can't flood the bell.
-  if (!(await isUserOnline(other))) {
+  // Done after replying, so the sender's tick doesn't wait on it.
+  void (async () => {
+    if (await isUserOnline(other)) return;
     const { rows: un } = await pool.query(
       'SELECT count(*) AS n FROM messages WHERE conversation_id = $1 AND sender_id = $2 AND read_at IS NULL', [c.id, me]);
     if (Number(un[0].n) === 1) {
       const from = String(c.owner_id) === String(me) ? 'The vehicle owner' : 'Someone';
       await notify(other, 'notification', `New message about ${c.registration}`, `${from} sent you ${imagePath ? 'a photo' : 'a message'} on Carping.`);
     }
-  }
+  })().catch(() => {});
   return toMessage(m, me);
 }
 
 router.post('/:id/messages', sendLimiter, async (req, res, next) => {
   try {
-    const body = typeof req.body?.body === 'string' ? req.body.body.replace(/\r\n/g, '\n').trim() : '';
-    if (!body) throw new ApiError(400, 'Please type a message');
-    if (body.length > 1000) throw new ApiError(400, 'Messages can be up to 1000 characters');
+    const body = parseBody(req.body?.body);
     const c = await participantConversation(req.params.id, req.user.id);
-    res.json({ success: true, message: await deliver(c, req.user.id, body, null) });
+    res.json({ success: true, message: await deliver(c, req.user.id, body, null, parseClientId(req.body?.clientId)) });
   } catch (e) { next(e); }
 });
 
@@ -186,11 +220,75 @@ router.put('/:id/images', sendLimiter, express.raw({ type: () => true, limit: MA
     const ext = sniffImage(buf);
     if (!ext) throw new ApiError(400, 'Only JPG, PNG or WebP photos can be sent');
     const path = await saveChatImage(buf, ext);
-    res.json({ success: true, message: await deliver(c, req.user.id, '', path) });
+    const message = await deliver(c, req.user.id, '', path, parseClientId(req.query.clientId));
+    if (message.image !== path) await deleteChatImage(path); // a retry of a photo that already arrived
+    res.json({ success: true, message });
   } catch (e) {
     if (e.type === 'entity.too.large') return next(new ApiError(413, 'Photo is too large (max 5 MB)'));
     next(e);
   }
+});
+
+const parseBody = (raw) => {
+  const body = typeof raw === 'string' ? raw.replace(/\r\n/g, '\n').trim() : '';
+  if (!body) throw new ApiError(400, 'Please type a message');
+  if (body.length > 1000) throw new ApiError(400, 'Messages can be up to 1000 characters');
+  assertClean(body, 'Your message');
+  return body;
+};
+
+// Same per-user limit as the HTTP send route, for messages sent over the socket.
+const socketSends = new Map(); // userId -> timestamps in the last minute
+function allowSocketSend(userId) {
+  const now = Date.now();
+  const recent = (socketSends.get(userId) ?? []).filter((t) => now - t < 60_000);
+  if (recent.length >= config.ipLimits.messages) { socketSends.set(userId, recent); return false; }
+  recent.push(now);
+  socketSends.set(userId, recent);
+  return true;
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, v] of socketSends) if (!v.some((t) => now - t < 60_000)) socketSends.delete(k);
+}, 60_000).unref();
+
+/**
+ * Chat over the socket: sending is one round trip on the open connection (no new HTTP request), the reply is the
+ * stored message. Connecting also counts as "delivered" for everything waiting for this user, since the app
+ * syncs its open chats on (re)connect.
+ */
+onSocketConnection((socket) => {
+  const me = socket.data.userId;
+
+  void (async () => {
+    const { rows } = await pool.query(
+      `UPDATE messages m SET delivered_at = now() FROM conversations c
+       WHERE m.conversation_id = c.id AND m.delivered_at IS NULL AND m.sender_id <> $1 AND (c.owner_id = $1 OR c.starter_id = $1)
+       RETURNING m.id, m.conversation_id, m.sender_id`, [me]);
+    const groups = new Map();
+    for (const r of rows) {
+      const k = `${r.sender_id}:${r.conversation_id}`;
+      if (!groups.has(k)) groups.set(k, { sender: r.sender_id, conversation: r.conversation_id, ids: [] });
+      groups.get(k).ids.push(r.id);
+    }
+    for (const g of groups.values()) emitDelivered(g.sender, g.conversation, g.ids);
+  })().catch(() => {});
+
+  socket.on('message:send', async (payload, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    try {
+      if (!allowSocketSend(me)) throw new ApiError(429, 'You are sending messages too quickly. Please wait a moment');
+      const body = parseBody(payload?.body);
+      const c = await participantConversation(payload?.conversationId, me);
+      reply({ ok: true, message: await deliver(c, me, body, null, parseClientId(payload?.clientId)) });
+    } catch (e) {
+      reply({ ok: false, status: e instanceof ApiError ? e.status : 500, message: e instanceof ApiError ? e.message : 'Message not sent. Please try again', ...(e instanceof ApiError ? e.extra : {}) });
+    }
+  });
+
+  socket.on('message:read', async (payload) => {
+    try { await markRead(await participantConversation(payload?.conversationId, me), me); } catch { /* not theirs / gone */ }
+  });
 });
 
 export default router;

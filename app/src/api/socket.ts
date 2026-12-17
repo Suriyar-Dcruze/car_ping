@@ -12,9 +12,25 @@ export async function connectRealtime() {
   if (socket) return;
   const token = await tokenStorage.get();
   if (!token) return;
-  socket = io(API_URL, { auth: { token }, transports: ['websocket'], reconnectionDelayMax: 10000 });
+  socket = io(API_URL, { auth: { token }, transports: ['websocket'], reconnectionDelay: 500, reconnectionDelayMax: 5000 });
   socket.on('notification', (n: NotificationItem) => listeners.forEach((fn) => fn(n)));
+  // Acknowledge every incoming message as soon as this device has it: that is what turns the sender's tick double.
+  socket.on('message:new', (_payload: unknown, ack?: () => void) => { if (typeof ack === 'function') ack(); });
   socket.onAny((event: string, payload: unknown) => handlers.get(event)?.forEach((fn) => fn(payload)));
+  // 'connect' fires on the first connection and on every reconnect: screens use it to fetch what they missed.
+  socket.on('connect', () => handlers.get('connect')?.forEach((fn) => fn(undefined)));
+}
+
+/** True while the realtime connection is up. */
+export const isRealtimeConnected = () => !!socket?.connected;
+
+/**
+ * Sends an event and waits for the server's reply over the open socket. Rejects when not connected or when the
+ * server doesn't answer within `timeoutMs`.
+ */
+export async function emitWithAck<T>(event: string, payload: unknown, timeoutMs = 10_000): Promise<T> {
+  if (!socket?.connected) throw new Error('offline');
+  return socket.timeout(timeoutMs).emitWithAck(event, payload) as Promise<T>;
 }
 
 export function disconnectRealtime() {
